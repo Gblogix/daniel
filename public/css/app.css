@@ -931,3 +931,22 @@ input.party-search.missing-pick { border-color: #f87171; box-shadow: 0 0 0 3px r
 th.del-col { color: #b91c1c; white-space: nowrap; }
 input.del-box { accent-color: #dc2626; }
 [data-del-btn].is-empty { opacity: .6; }
+/* Loading plan: containers → pallets in loading order → goods */
+.loadplan .lp-head { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; }
+.loadplan .lp-find { flex: 1 1 320px; max-width: 520px; }
+.lp-ctn { margin: 0 0 18px; }
+.lp-ctn h3 { margin: 0 0 8px; font-size: 15px; }
+.lp-strip { display: flex; align-items: stretch; gap: 3px; padding: 6px; margin: 0 0 8px; background: #f1f5f9; border: 2px solid #94a3b8; border-radius: 4px; overflow-x: auto; }
+.lp-end { writing-mode: vertical-rl; transform: rotate(180deg); font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; padding: 0 2px; }
+.lp-box { flex: 0 0 auto; min-width: 44px; padding: 4px 6px; background: #fde68a; border: 1px solid #d97706; border-radius: 3px; text-align: center; color: #78350f; font-size: 11px; line-height: 1.2; text-decoration: none; }
+.lp-box b { display: block; font-size: 13px; }
+.lp-box span { font-family: ui-monospace, Consolas, monospace; }
+.lp-box:hover { background: #fcd34d; text-decoration: none; }
+.lp-box.lp-hit { background: #22c55e; border-color: #15803d; color: #fff; }
+.lp-table tbody.lp-pallet { border-top: 2px solid #cbd5e1; }
+.lp-table td.lp-seq { text-align: center; font-size: 15px; background: #fffbeb; vertical-align: top; }
+.lp-table td.lp-pno { vertical-align: top; background: #fffbeb; min-width: 110px; }
+.lp-table tr.lp-hit td:not(.lp-seq):not(.lp-pno) { background: #dcfce7; }
+.lp-table .lp-tools { vertical-align: top; }
+.lp-edit form { display: grid; gap: 4px; margin-top: 4px; min-width: 200px; }
+.lp-loose td { background: #f8fafc; }

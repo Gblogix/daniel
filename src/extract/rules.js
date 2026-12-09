@@ -546,7 +546,11 @@ function partyName(lines, labelRe) {
 function itemsFromRows(rows) {
   const COLS = {
     po_no: /^(P\.?O\.?|PO\s*NO|ORDER)/i,
-    sku: /^(SKU|ITEM\s*(NO|CODE|#)|STYLE\s*(NO|#)?$|MODEL|BARCODE|UPC)/i,
+    upc: /^(UPC|EAN|GTIN|BAR\s*-?CODE|JAN\s*CODE)/i,
+    sku: /^(SKU|ITEM\s*(NO|CODE|#)|STYLE\s*(NO|#)?$|MODEL)/i,
+    // Loading lists: which pallet / container a line is on ("PLTS" / "PALLETS" are counts, not numbers).
+    pallet_no: /^(PALLET|PLT|SKID)\s*\/?\s*(NO\b\.?|#|ID\b|NUMBER)|^(PALLET|SKID)$/i,
+    container_no: /^(CONTAINER|CNTR|CTNR)\s*(NO\.?|#|NUMBER)?$/i,
     description: /DESCRIPTION|ITEM|PRODUCT|GOODS|COMMODITY|품명|품목/i,
     hs_code: /HS\s*CODE|HTS/i,
     unit_price: /UNIT\s*PRICE|PRICE|단가/i,
@@ -581,6 +585,9 @@ function itemsFromRows(rows) {
   const qtyHeaderUnit = qh ? (qh[1] || qh[2]).toUpperCase() : null;
   const items = [];
   let totals = null;
+  // Pallet / container no. are often written once per pallet (merged cells): carry them down.
+  let lastPallet = null; let lastCtn = null;
+  const code = (v) => String(v ?? '').trim().replace(/\.0+$/, '').replace(/\s+/g, '');
   // The table ends at its TOTAL row, or where the next form section / document starts ("PACKING LIST",
   // "3. NOTIFY PARTY:", "SAY: …", a repeated header): nothing after it is a cargo line.
   const SECTION = /^(PACKING\s+LIST|COMMERCIAL\s+INVOICE|\d{1,2}\.\s*[A-Z][A-Z /&]+:?$|SAY\b|TOTAL\s+(?:PACKAGES|AMOUNT)\s*:|SHIPPER\b|CONSIGNEE\b|NOTIFY\b|SIGNED\b|SIGNATURE\b|REMARKS?\b|MARKS\s*&)/i;
@@ -604,8 +611,12 @@ function itemsFromRows(rows) {
     if (!desc || SECTION.test(desc) || COLS.description.test(desc) && !numIn(pick('quantity'))) continue;
     // "12,000 PCS" in the quantity cell carries the unit
     const qtyUnit = /[\d.,]+\s*([A-Z]{2,6})\b/i.exec(pick('quantity'));
+    if (pick('pallet_no')) lastPallet = code(pick('pallet_no')).toUpperCase();
+    if (pick('container_no')) lastCtn = code(pick('container_no')).toUpperCase();
     items.push({
-      po_no: pick('po_no') || (skuIsName ? null : skuCell) || null, description: desc, hs_code: pick('hs_code') || null,
+      po_no: pick('po_no') || null, sku: (skuIsName ? null : skuCell) || null, upc: code(pick('upc')) || null,
+      pallet_no: 'pallet_no' in map ? lastPallet : null, container_no: 'container_no' in map ? lastCtn : null,
+      description: desc, hs_code: pick('hs_code') || null,
       quantity: n('quantity'), unit: pick('unit') || (qtyUnit ? qtyUnit[1].toUpperCase() : null) || qtyHeaderUnit,
       // Box counts from a formula (1883 pcs / 12 = 156.917) are whole boxes.
       packages: n('packages') == null ? null : Math.round(n('packages')), weight_kg: n('weight_kg'), cbm: n('cbm'), unit_price: n('unit_price'), amount: n('amount'),

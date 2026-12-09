@@ -111,8 +111,8 @@ test('Korean exporter CI/PL workbook: merged cells, 2-row header, VOLUME (35ml) 
   assert.equal(pl.ci_invoice_no, 'BSBUS99990001');
   assert.equal(pl.buyer, 'Walmart');
   assert.equal(pl.consignee_name, 'Bright Brands Inc.');
-  assert.deepEqual(pl.items.map((i) => [i.po_no, i.quantity, i.unit, i.packages, i.weight_kg, i.cbm, i.buyer]),
-    [['SB1318', 1680, 'PCS', 56, 242.8, null, 'Walmart'], ['SB1447', 210, 'PCS', 7, 82.5, null, 'Walmart']]);
+  assert.deepEqual(pl.items.map((i) => [i.sku, i.upc, i.pallet_no, i.quantity, i.unit, i.packages, i.weight_kg, i.cbm, i.buyer]),
+    [['SB1318', '880001', '1', 1680, 'PCS', 56, 242.8, null, 'Walmart'], ['SB1447', '880002', '1', 210, 'PCS', 7, 82.5, null, 'Walmart']]);
   assert.deepEqual([pl.packages, pl.package_unit, pl.weight_kg], [63, 'CTNS', 325.3]);
 });
 

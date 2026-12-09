@@ -1072,3 +1072,28 @@ document.querySelectorAll('.fileform.opus').forEach((wrap) => {
   fit();
   if ('ResizeObserver' in window) new ResizeObserver(fit).observe(wrap); else window.addEventListener('resize', fit);
 });
+
+// Loading plan: find a SKU / UPC / product — only the pallets holding it stay, their boxes in the container strip light up.
+document.querySelectorAll('[data-loadplan]').forEach((root) => {
+  const input = root.querySelector('[data-lp-find]');
+  if (!input) return;
+  const apply = () => {
+    const q = input.value.trim().toLowerCase();
+    let any = false;
+    root.querySelectorAll('[data-lp-ctn]').forEach((c) => {
+      let inCtn = false;
+      c.querySelectorAll('[data-lp-pallet]').forEach((tb) => {
+        const rows = [...tb.querySelectorAll('[data-lp-line]')];
+        const hits = rows.filter((r) => q && r.dataset.lpLine.includes(q));
+        rows.forEach((r) => r.classList.toggle('lp-hit', hits.includes(r)));
+        const show = !q || hits.length > 0;
+        tb.hidden = !show; if (show) inCtn = true;
+        const box = c.querySelector(`[data-lp-box="${tb.dataset.lpPallet}"]`);
+        if (box) box.classList.toggle('lp-hit', Boolean(q) && hits.length > 0);
+      });
+      c.hidden = !inCtn; if (inCtn) any = true;
+    });
+    const none = root.querySelector('[data-lp-none]'); if (none) none.hidden = any || !q;
+  };
+  input.addEventListener('input', apply);
+});

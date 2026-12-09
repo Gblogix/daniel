@@ -194,6 +194,38 @@ router.post('/shipments', auth.requirePerm('shipments_edit'), (req, res) => {
 });
 
 // ---------- detail ----------
+// ---------- loading plan: containers → pallets in order → goods (SKU / UPC) ----------
+const P = require('../pallets');
+const canSeePlan = (req, s) => auth.INTERNAL.includes(req.user.role) || !require('../portal').hiddenFor(s.customer_id).has('pallets');
+router.get('/shipments/:id/loading', auth.requireLogin, (req, res) => {
+  const s = S.find(Number(req.params.id), req.user);
+  if (!s || !canSeePlan(req, s)) return res.status(404).render('error', { title: 'Not found', message: 'Shipment not found.' });
+  res.render('shipments/loading', { title: `Loading plan · ${S.fileName(s)}`, s, plan: P.plan(s.id), editable: auth.can(req.user, 'shipments_edit') && !s.locked_at });
+});
+router.get('/shipments/:id/loading.xlsx', auth.requireLogin, async (req, res) => {
+  const s = S.find(Number(req.params.id), req.user);
+  if (!s || !canSeePlan(req, s)) return res.status(404).end();
+  const buf = await P.toXlsx(s);
+  res.set('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+  res.set('Content-Disposition', `attachment; filename="Loading plan ${String(s.hbl_no || s.ref_no).replace(/[^\w-]+/g, '')}.xlsx"`);
+  res.send(Buffer.from(buf));
+});
+router.post('/pallets/:id/move', auth.requirePerm('shipments_edit'), (req, res) => {
+  const p = store.db.get('SELECT shipment_id FROM pallets WHERE id = ?', Number(req.params.id));
+  if (!p) return res.status(404).end();
+  require('../locks').assertUnlocked(p.shipment_id);
+  P.move(Number(req.params.id), req.body.dir === 'up' ? 'up' : 'down');
+  res.redirect(`/shipments/${p.shipment_id}/loading#pallet-${Number(req.params.id)}`);
+});
+router.post('/pallets/:id', auth.requirePerm('shipments_edit'), (req, res) => {
+  const p = store.db.get('SELECT shipment_id FROM pallets WHERE id = ?', Number(req.params.id));
+  if (!p) return res.status(404).end();
+  require('../locks').assertUnlocked(p.shipment_id);
+  P.update(Number(req.params.id), req.body);
+  flash(req, 'ok', 'Pallet saved');
+  res.redirect(`/shipments/${p.shipment_id}/loading#pallet-${Number(req.params.id)}`);
+});
+
 router.get('/shipments/:id', auth.requireLogin, (req, res) => {
   const s = S.find(Number(req.params.id), req.user);
   if (!s) return res.status(404).render('error', { title: 'Not found', message: 'Shipment not found.' });
@@ -249,6 +281,7 @@ router.get('/shipments/:id', auth.requireLogin, (req, res) => {
     tasks: db.all("SELECT t.*, u.name AS assignee FROM tasks t LEFT JOIN users u ON u.id = t.assignee_id WHERE t.shipment_id = ? AND t.status = 'OPEN' ORDER BY t.due_date", s.id),
   } : {};
   const portalHide = internal ? null : require('../portal').hiddenFor(s.customer_id);
+  res.locals.loadPlan = canSeePlan(req, s) ? P.plan(s.id) : null;
   res.render(view, { title: S.fileName(s), s, trackLink, tools, portalHide, newCustomer, nextActions, tr: S.tracking(s), docs, events, emails, trackEvents, invoices, profit, plLines, acctParties, outgoing, vendorPending, autoSend: db.setting('auto_send_reviewed') === '1',
     codes: A.chargeItems(s.mode), billing: acct ? S.billingState(s) : null, trackingStatus: require('../tracking').status(), ...(internal ? partyLists() : {}) });
 });
@@ -520,7 +553,7 @@ router.post('/shipments/:id/documents', auth.requirePerm('shipments_edit'), uplo
       const merged = S.mergeItems(cur, items);
       const col = (k) => merged.map((i) => i[k] ?? '');
       S.saveLines(id, { item_buyer: col('buyer'), item_inv: col('invoice_no'), item_po: col('po_no'), item_desc: col('description'), item_hs: col('hs_code'),
-        item_qty: col('quantity'), item_unit: col('unit'), item_pkgs: col('packages'), item_kg: col('weight_kg'), item_cbm: col('cbm'), item_price: col('unit_price'), item_amount: col('amount') });
+        item_qty: col('quantity'), item_unit: col('unit'), item_pkgs: col('packages'), item_kg: col('weight_kg'), item_cbm: col('cbm'), item_price: col('unit_price'), item_amount: col('amount'), item_upc: col('upc'), item_sku: col('sku'), item_pallet: col('pallet_no'), item_ctn: col('container_no') });
       const invs = [...new Set(items.map((i) => i.invoice_no).filter(Boolean))];
       added = ` · ${items.length} P/L line(s) added${invs.length ? ` (${invs.join(', ')})` : ''}`;
     }

@@ -15,7 +15,7 @@ const PHASES = [
 const phaseOf = (s) => PHASES.find((p) => p.statuses.includes(s.status))?.key || 'pickup';
 
 // What a customer can be kept from seeing.
-const HIDE_OPTIONS = { empty: 'Empty container return', lfd: 'LFD / storage and pick-up appointment', vessel: 'Vessel position (map)', pickup: 'Pick-up location (terminal / CFS)' };
+const HIDE_OPTIONS = { empty: 'Empty container return', lfd: 'LFD / storage and pick-up appointment', vessel: 'Vessel position (map)', pickup: 'Pick-up location (terminal / CFS)', pallets: 'Loading plan (pallets, SKU / UPC per container)' };
 
 function hiddenFor(companyId, db = store.db) {
   if (!companyId) return new Set();

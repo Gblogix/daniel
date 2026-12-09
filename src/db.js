@@ -294,6 +294,19 @@ CREATE TABLE IF NOT EXISTS followup_state (
   done_at TEXT,
   user_id INTEGER REFERENCES users(id)
 );
+-- Pallets of a file: which container, in what loading order (1 = loaded first, at the nose), size / weight.
+-- The goods on a pallet are the cargo_items with the same container_no + pallet_no.
+CREATE TABLE IF NOT EXISTS pallets (
+  id INTEGER PRIMARY KEY,
+  shipment_id INTEGER NOT NULL REFERENCES shipments(id) ON DELETE CASCADE,
+  container_no TEXT NOT NULL DEFAULT '',
+  pallet_no TEXT NOT NULL,
+  seq INTEGER,
+  dims TEXT,
+  weight_kg REAL,
+  note TEXT,
+  UNIQUE (shipment_id, container_no, pallet_no)
+);
 -- Pick-up places (terminal / CFS / airline warehouse) with their FIRMS code: learned from files, editable.
 CREATE TABLE IF NOT EXISTS pickup_locations (
   id INTEGER PRIMARY KEY,
@@ -379,7 +392,7 @@ const MIGRATIONS = {
     empty_returned_at: 'TEXT', current_status: 'TEXT', location: 'TEXT', pickup_no: 'TEXT',
     remark: 'TEXT', internal_note: 'TEXT', color_label: 'TEXT', // My Containers: notes and colour label
   },
-  cargo_items: { unit_price: 'REAL', amount: 'REAL', source: 'TEXT', invoice_no: 'TEXT', buyer: 'TEXT' }, // buyer = final buyer (Target, Nordstrom…)
+  cargo_items: { unit_price: 'REAL', amount: 'REAL', source: 'TEXT', invoice_no: 'TEXT', buyer: 'TEXT', upc: 'TEXT', sku: 'TEXT', pallet_no: 'TEXT', container_no: 'TEXT' }, // buyer = final buyer (Target, Nordstrom…)
   companies: { code: 'TEXT', contact: 'TEXT', fax: 'TEXT', tax_id: 'TEXT', portal_hide: 'TEXT', credit_limit: 'REAL', credit_hold: 'INTEGER NOT NULL DEFAULT 0', credit_note: 'TEXT', lost_ignored: 'INTEGER NOT NULL DEFAULT 0', types: 'TEXT', qbo_customer_id: 'TEXT', qbo_vendor_id: 'TEXT', billing_emails: 'TEXT', terms_days: 'INTEGER', short_name: 'TEXT', default_pic_id: 'INTEGER', report_frequency: 'TEXT', report_emails: 'TEXT', report_last: 'TEXT' },
   invoices: { document_id: 'INTEGER', reviewed_at: 'TEXT', reviewed_by: 'INTEGER',
     qbo_id: 'TEXT', qbo_type: 'TEXT', qbo_hash: 'TEXT', qbo_synced_at: 'TEXT', qbo_error: 'TEXT' }, // QuickBooks Online sync

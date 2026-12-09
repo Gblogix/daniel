@@ -313,12 +313,16 @@ function saveLines(id, body, { db = store.db } = {}) {
       arr(body.item_desc).forEach((d, i) => {
         if (!String(d).trim()) return;
         const t = (k) => String(arr(body[k])[i] ?? '').trim() || null;
-        db.run('INSERT INTO cargo_items (shipment_id, buyer, invoice_no, po_no, description, hs_code, quantity, unit, packages, weight_kg, cbm, unit_price, amount) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        const up = (k) => (t(k) ? t(k).toUpperCase().replace(/\s+/g, '') : null);
+        db.run(`INSERT INTO cargo_items (shipment_id, buyer, invoice_no, po_no, description, hs_code, quantity, unit, packages, weight_kg, cbm, unit_price, amount,
+            upc, sku, pallet_no, container_no) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           id, t('item_buyer'), t('item_inv'), t('item_po'), String(d).trim(), t('item_hs'), n(arr(body.item_qty)[i]),
           t('item_unit'), n(arr(body.item_pkgs)[i]), n(arr(body.item_kg)[i]), n(arr(body.item_cbm)[i]),
-          n(arr(body.item_price)[i]), n(arr(body.item_amount)[i]));
+          n(arr(body.item_price)[i]), n(arr(body.item_amount)[i]),
+          t('item_upc') ? t('item_upc').replace(/\s+/g, '') : null, t('item_sku'), up('item_pallet'), up('item_ctn'));
       });
     });
+    require('./pallets').sync(id, { db });
   }
   // Containers just saved may be what finds the master (house B/L without the MB/L no.).
   if ('ctn_no' in body && !db.get('SELECT master_id FROM shipments WHERE id = ?', id)?.master_id) require('./masters').linkHouse(id, { db });

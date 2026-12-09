@@ -1,0 +1,9 @@
+<%- include('../partials/head') %>
+<div class="pagehead"><div><h1 style="margin-bottom:4px">Loading plan</h1>
+  <div class="muted small"><a href="/shipments/<%= s.id %>" target="_self"><%= S.fileName(s) %></a> · <%= s.ref_no %><%= s.hbl_no ? ` · HBL ${s.hbl_no}` : '' %>
+    — which pallets are in which container, in loading order (1 = at the nose, loaded first), and the goods on each pallet.</div></div>
+  <a class="btn secondary" href="/shipments/<%= s.id %>" target="_self">← Back to the file</a></div>
+<% if (!plan.any) { %><div class="card"><p>No pallet / container details yet.</p>
+  <p class="muted small">They come from the packing list: upload the shipper's P/L Excel with <b>Container</b>, <b>Pallet no.</b>, <b>SKU</b> and <b>UPC</b> columns (Documents › PL) — or type them in the file's <b>P/L</b> tab.</p></div>
+<% } else { %><div class="card"><%- include('../partials/loading-plan', { s, plan, editable }) %></div><% } %>
+<%- include('../partials/foot') %>

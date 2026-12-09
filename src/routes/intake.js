@@ -294,7 +294,7 @@ router.post('/intakes/:id/side', auth.requirePerm('intake'), async (req, res) =>
         const merged = S.mergeItems(cur, draft.items || []);
         const col = (x) => merged.map((i) => i[x] ?? '');
         Object.assign(body, { item_buyer: col('buyer'), item_inv: col('invoice_no'), item_po: col('po_no'), item_desc: col('description'), item_hs: col('hs_code'), item_qty: col('quantity'),
-          item_unit: col('unit'), item_pkgs: col('packages'), item_kg: col('weight_kg'), item_cbm: col('cbm'), item_price: col('unit_price'), item_amount: col('amount') });
+          item_unit: col('unit'), item_pkgs: col('packages'), item_kg: col('weight_kg'), item_cbm: col('cbm'), item_price: col('unit_price'), item_amount: col('amount'), item_upc: col('upc'), item_sku: col('sku'), item_pallet: col('pallet_no'), item_ctn: col('container_no') });
         continue;
       }
       if (`u_${k}` in b) body[k] = b[`u_${k}`];
@@ -342,7 +342,7 @@ async function applyPlan(req, res, intake) {
         const merged = S.mergeItems(cur.items, h.draft.items || []);
         const col = (k) => merged.map((x) => x[k] ?? '');
         Object.assign(body, { item_buyer: col('buyer'), item_inv: col('invoice_no'), item_po: col('po_no'), item_desc: col('description'), item_hs: col('hs_code'), item_qty: col('quantity'),
-          item_unit: col('unit'), item_pkgs: col('packages'), item_kg: col('weight_kg'), item_cbm: col('cbm'), item_price: col('unit_price'), item_amount: col('amount') });
+          item_unit: col('unit'), item_pkgs: col('packages'), item_kg: col('weight_kg'), item_cbm: col('cbm'), item_price: col('unit_price'), item_amount: col('amount'), item_upc: col('upc'), item_sku: col('sku'), item_pallet: col('pallet_no'), item_ctn: col('container_no') });
       }
       S.saveLines(id, body);
       const mine = [...h.docIds, ...plan.unassigned.filter((d) => Number(b[`doc_${d}`]) === i)];
