@@ -67,7 +67,8 @@ async function sendDailyDigests({ db = store.db, now = new Date(), force = false
     const key = `digest_${user.id}_date`;
     if (!force && db.setting(key) === date) continue;
     db.setSetting(key, date);
-    const items = F.forUser(user, { db, now, mine: true });
+    // Payables (what we owe: vendors, agent credit notes, staff commissions) stay on the Follow-ups screen, not in the 7am email.
+    const items = F.forUser(user, { db, now, mine: true }).filter((i) => !/:pay$/.test(i.key));
     if (!items.length) continue;
     const c = F.counts(items);
     await require('./notify').queueEmail({

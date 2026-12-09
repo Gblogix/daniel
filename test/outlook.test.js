@@ -243,3 +243,18 @@ test('a bounced address (JayL@) is never emailed or suggested', async () => {
   await assert.rejects(notify.queueEmail({ kind: 'TEST', to: ['JayL@gblogix.com'], subject: 'x', html: 'x' }), /does not exist/);
   db.setSetting('bad_addresses', '');
 });
+
+test('7am digest leaves out payables (overdue / due) — they stay on the Follow-ups screen', async () => {
+  const { sendDailyDigests } = require('../src/alerts');
+  const A = require('../src/accounting');
+  const F = require('../src/followups');
+  const db = store.db;
+  const uid = Number(db.run("INSERT INTO users (email, name, role, password_hash) VALUES ('digest.pay@gblogix.com', 'Digest Pay', 'admin', 'x')").lastInsertRowid);
+  const vendor = Number(db.run("INSERT INTO companies (name, type) VALUES ('Commission Payee', 'vendor')").lastInsertRowid);
+  A.saveInvoice({ kind: 'AP', number: 'COMM-1', company_id: vendor, invoice_date: '2026-01-01', due_date: '2026-01-05', lines: [{ description: 'Sales commission', amount: 300 }] });
+  const user = db.get('SELECT * FROM users WHERE id = ?', uid);
+  assert.ok(F.forUser(user, { mine: true }).some((i) => /Payable overdue — Commission Payee/.test(i.title)), 'still a follow-up in the system');
+  await sendDailyDigests({ force: true });
+  const mail = db.get("SELECT body_html FROM emails WHERE kind = 'DAILY_DIGEST' AND to_addr = 'digest.pay@gblogix.com' ORDER BY id DESC");
+  assert.ok(!mail || !/Commission Payee|Payable/.test(mail.body_html), 'not in the 7am email');
+});
