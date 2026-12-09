@@ -1,0 +1,22 @@
+<%- include('../partials/head') %>
+<div class="pagehead"><h1>Partner API (v1)</h1></div>
+<div class="card" style="max-width:900px">
+  <p>Read-only access for a partner's own system — e.g. Unlockt Brands' ERP pulling status, ETA and the loading plan, or a partner forwarder checking files.
+    Each key belongs to one party (Parties › <i>party</i> › API access) and sees <b>only that party's files</b>. <b>No accounting data</b> is ever returned:
+    no invoices, charges, prices, amounts, payments or accounting documents.</p>
+  <h2>Authentication</h2>
+  <pre class="small" style="background:var(--soft);padding:8px;border-radius:6px">Authorization: Bearer gbx_…your key…</pre>
+  <h2>Endpoints</h2>
+  <table class="t small">
+    <tr><td class="mono nowrap">GET /api/v1/shipments</td><td>Their files: status, customs, B/L numbers, vessel / flight, ports, ETD / ETA / ATD / ATA, LFD, pick-up, delivery, cargo totals, containers.
+      Filters: <span class="mono">?status=ARRIVED</span>, <span class="mono">?updated_since=2026-12-01</span> (only files changed since), <span class="mono">?limit=200</span>.</td></tr>
+    <tr><td class="mono nowrap">GET /api/v1/shipments/{ref}</td><td>One file by file no., HB/L or MB/L: everything above plus containers (LFD, discharge, pick-up, empty return), P/L lines
+      (UPC, SKU, PO, description, qty, cartons, container, pallet, final buyer), <b>loading plan</b> (container → pallets in load order → goods), milestones and documents.</td></tr>
+    <tr><td class="mono nowrap">GET /api/v1/documents/{id}</td><td>Download a document listed on the file (only the ones they may see).</td></tr>
+  </table>
+  <h2>Example</h2>
+  <pre class="small" style="background:var(--soft);padding:8px;border-radius:6px;white-space:pre-wrap">curl -H "Authorization: Bearer gbx_…" <%= config.baseUrl %>/api/v1/shipments?updated_since=2026-12-01
+curl -H "Authorization: Bearer gbx_…" <%= config.baseUrl %>/api/v1/shipments/NSCLGB26120001</pre>
+  <p class="small muted">Suggested use: their system asks <span class="mono">/shipments?updated_since=…</span> every 30–60 minutes and reads the files that changed. A key can be revoked at any time on the party's page; it stops working at once.</p>
+</div>
+<%- include('../partials/foot') %>

@@ -83,10 +83,24 @@ async function processUpload(files, { userId, agentId, note, db = store.db }) {
   db.run('UPDATE intakes SET extracted_json = ?, extraction_method = ?, shipment_id = ? WHERE id = ?',
     JSON.stringify({ draft, perDoc }), method, match?.id ?? null, intakeId);
   const agent = agentId ? db.get('SELECT name FROM companies WHERE id = ?', agentId) : null;
+  // To the office mailbox and the person in charge: the matched file's OP, else the customer's default PIC.
+  const picOf = (sql, ...a) => db.get(`SELECT COALESCE(NULLIF(u.mail_from, ''), u.email) AS e FROM users u WHERE u.id = (${sql}) AND u.active = 1 AND COALESCE(u.no_mail, 0) = 0`, ...a)?.e;
+  const custId = !match && draft.consignee_name ? require('../extract/party').findParty(draft.consignee_name, { db })?.id : null;
+  const pic = match ? picOf('SELECT owner_id FROM shipments WHERE id = ?', match.id) : custId ? picOf('SELECT default_pic_id FROM companies WHERE id = ?', custId) : null;
+  const esc = (v) => String(v ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const row = (k, v) => (v ? `<tr><td style="color:#555;padding:2px 10px 2px 0">${k}</td><td><b>${esc(v)}</b></td></tr>` : '');
+  const ctns = draft.containers.map((c) => [c.container_no, c.size_type].filter(Boolean).join(' ')).join(', ');
   await notify.queueEmail({
-    kind: 'INTAKE', to: [config.company.email],
+    kind: 'INTAKE', to: [...new Set([config.company.email, pic].filter(Boolean))],
     subject: `[Docs received] ${agent?.name || 'Agent'} — MBL# ${draft.mbl_no || '-'} / HBL# ${draft.hbl_no || '-'} / CTN# ${draft.containers.map((c) => c.container_no).join(', ') || '-'} / ETA ${draft.eta || 'TBA'}`,
-    html: `<p>New documents uploaded (${perDoc.map((d) => d.doc_type).join(', ')}).</p><p><a href="${config.baseUrl}/intakes/${intakeId}">Review intake #${intakeId}</a></p>`,
+    html: `<p>New documents from <b>${esc(agent?.name || 'an agent')}</b>: ${esc(perDoc.map((d) => d.doc_type).join(', '))}${match ? ` — for file <b>${esc(match.ref_no)}</b>` : ' — new file'}.</p>
+      <table style="font-size:13px;border-collapse:collapse">${row('Shipper', draft.shipper_name)}${row('Consignee', draft.consignee_name)}${row(draft.mode === 'AIR' ? 'MAWB / HAWB' : 'MB/L / HB/L', [draft.mbl_no, draft.hbl_no].filter(Boolean).join(' / '))}
+      ${row('Vessel / flight', [draft.vessel, draft.voyage, draft.flight_no].filter(Boolean).join(' '))}${row('Route', [draft.pol, draft.pod].filter(Boolean).join(' → '))}${row('ETD / ETA', [draft.etd, draft.eta].filter(Boolean).join(' → '))}
+      ${row('Containers', ctns)}${row('Cargo', [draft.packages && `${draft.packages} ${draft.package_unit || ''}`, draft.weight_kg && `${draft.weight_kg} kg`, draft.cbm && `${draft.cbm} cbm`].filter(Boolean).join(' · '))}
+      ${row('P/L lines', draft.items?.length ? `${draft.items.length}${draft.items.some((i) => i.pallet_no) ? ' (with pallets)' : ''}` : '')}</table>
+      ${draft.warnings?.length ? `<p style="color:#b45309">⚠ ${draft.warnings.map(esc).join('<br>⚠ ')}</p>` : ''}
+      <p><a href="${config.baseUrl}/intakes/${intakeId}" style="background:#0b3d91;color:#fff;padding:8px 14px;border-radius:6px;text-decoration:none">Review &amp; apply →</a></p>
+      <p style="color:#666;font-size:12px">After applying: A/N &amp; documents → broker and D/O → trucker are one click each on the file.</p>`,
   }, { db });
   return intakeId;
 }

@@ -99,6 +99,7 @@ function createApp() {
   app.use(require('./routes/vendorbills'));
   app.use(require('./routes/followups'));
   app.use(require('./routes/masters'));
+  app.use(require('./routes/api'));
 
   app.use((req, res) => res.status(404).render('error', { title: 'Not found', message: 'The page you are looking for does not exist.' }));
   // eslint-disable-next-line no-unused-vars

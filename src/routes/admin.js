@@ -19,7 +19,10 @@ router.get('/companies/:id', auth.requireInternal, (req, res, next) => {
   if (!/^\d+$/.test(req.params.id)) return next();
   const edit = store.db.get('SELECT * FROM companies WHERE id = ?', Number(req.params.id));
   const rows = store.db.all(`SELECT c.*, (SELECT COUNT(*) FROM users u WHERE u.company_id = c.id) AS users FROM companies c ORDER BY c.type, c.name`);
-  res.render('admin/companies', { title: 'Parties', rows, COMPANY_TYPES, edit, staffUsers: staffUsers() });
+  const apiKeys = edit ? store.db.all('SELECT * FROM api_keys WHERE company_id = ? ORDER BY id DESC', edit.id) : [];
+  const fresh = req.session.newApiKey && req.session.newApiKey.cid === edit?.id ? req.session.newApiKey.key : null;
+  delete req.session.newApiKey;
+  res.render('admin/companies', { title: 'Parties', rows, COMPANY_TYPES, edit, staffUsers: staffUsers(), apiKeys, newApiKey: fresh });
 });
 router.post('/companies', auth.requirePerm('parties'), (req, res) => {
   const { id, name, country, emails, phone, address, billing_emails, short_name } = req.body;

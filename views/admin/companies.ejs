@@ -53,5 +53,21 @@
     <div class="field"><label>Address (printed on invoices / A/N)</label><textarea name="address" rows="3"><%= c.address || '' %></textarea></div>
     <button class="btn">Save</button> <% if (edit) { %><a class="btn secondary" href="/companies">Cancel</a><% } %>
   </form></div><% } %>
+  <% if (edit && can('settings')) { const live = apiKeys.filter((k) => !k.revoked_at); %><div class="card" id="api" style="max-width:760px">
+    <h2>API access — <%= edit.name %></h2>
+    <p class="small muted" style="margin-top:-6px">For their own system (ERP / WMS): read-only access to <b>their files only</b> — status, ETA / ATA, containers, P/L with UPC / SKU, loading plan, milestones and the documents they may see.
+      <b>Nothing from accounting</b> (no invoices, charges, prices or payments). <a href="/api-docs" target="_blank">How to use it ↗</a></p>
+    <% if (newApiKey) { %><div class="warnbox"><b>New key — copy it now and send it to their IT person securely (it is shown only once):</b>
+      <div class="mono" style="margin-top:6px;word-break:break-all;user-select:all"><%= newApiKey %></div>
+      <button type="button" class="btn secondary small" data-copy="<%= newApiKey %>" style="margin-top:6px">⧉ Copy</button></div><% } %>
+    <% if (apiKeys.length) { %><table class="t small"><thead><tr><th>Key</th><th>Name</th><th>Sees</th><th>Created</th><th>Last used</th><th></th></tr></thead>
+      <% apiKeys.forEach((k) => { %><tr class="<%= k.revoked_at ? 'muted' : '' %>"><td class="mono"><%= k.prefix %>…</td><td><%= k.name || '' %></td><td><%= k.scope === 'agent' ? 'files they handle (agent)' : 'their files (customer)' %></td>
+        <td><%= fmtDate(k.created_at) %></td><td><%= k.last_used_at ? fmtDateTime(k.last_used_at) : '—' %></td>
+        <td><% if (k.revoked_at) { %>revoked <%= fmtDate(k.revoked_at) %><% } else { %><form method="post" action="/api-keys/<%= k.id %>/revoke" class="inline"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="btn danger small" data-confirm="Revoke this key? Their system loses access at once.">Revoke</button></form><% } %></td></tr><% }) %></table><% } %>
+    <form method="post" action="/companies/<%= edit.id %>/api-keys" class="actions" style="margin-top:8px"><input type="hidden" name="_csrf" value="<%= csrf %>">
+      <input name="name" placeholder="Name, e.g. Unlockt ERP" maxlength="80" style="max-width:240px" aria-label="Key name">
+      <select name="scope" aria-label="Which files"><option value="customer">Their files as customer</option><option value="agent">Files they handle as agent</option></select>
+      <button class="btn small"><%= live.length ? '＋ Another key' : '＋ Create API key' %></button></form>
+  </div><% } %>
 </div>
 <%- include('../partials/foot') %>

@@ -294,6 +294,19 @@ CREATE TABLE IF NOT EXISTS followup_state (
   done_at TEXT,
   user_id INTEGER REFERENCES users(id)
 );
+-- Partner API keys (read-only, one company's files; never accounting). Only a hash of the key is kept.
+CREATE TABLE IF NOT EXISTS api_keys (
+  id INTEGER PRIMARY KEY,
+  company_id INTEGER NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+  name TEXT,
+  scope TEXT NOT NULL DEFAULT 'customer',   -- customer: files of this customer · agent: files this agent handles
+  prefix TEXT NOT NULL,
+  key_hash TEXT NOT NULL UNIQUE,
+  created_by INTEGER REFERENCES users(id),
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  last_used_at TEXT,
+  revoked_at TEXT
+);
 -- Pallets of a file: which container, in what loading order (1 = loaded first, at the nose), size / weight.
 -- The goods on a pallet are the cargo_items with the same container_no + pallet_no.
 CREATE TABLE IF NOT EXISTS pallets (
