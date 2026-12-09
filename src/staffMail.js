@@ -7,7 +7,7 @@ const store = require('./db');
 
 const STAFF_MAILBOXES = [
   { mailbox: 'jamesp@gblogix.com', names: ['james'] },
-  { mailbox: 'JayL@gblogix.com', names: ['jay'], also: /^jae\w*\s+l/i }, // Jay may be signed up under his Korean name (Jaeho Lee)
+  { mailbox: 'jaylee@gblogix.com', names: ['jay'], also: /^jae\w*\s+l/i }, // Jay may be signed up under his Korean name (Jaeho Lee)
 ];
 
 function assignMailboxes({ db = store.db, list = STAFF_MAILBOXES } = {}) {

@@ -169,6 +169,14 @@ if (require.main === module) {
       db.run("UPDATE users SET no_mail = 1 WHERE lower(email) = 'admin@gblogix.com' AND (mail_from IS NULL OR mail_from = '')");
       db.setSetting('admin_mail_off', '1');
     }
+    // Jay's mailbox is jaylee@gblogix.com — JayL@ does not exist (bounced). Fix the send-from once and never email it.
+    if (!db.setting('jay_mailbox_fixed')) {
+      db.run("UPDATE users SET mail_from = 'jaylee@gblogix.com' WHERE lower(mail_from) = 'jayl@gblogix.com' OR (lower(email) = 'jayl@gblogix.com' AND COALESCE(mail_from, '') = '')");
+      const bad = new Set(String(db.setting('bad_addresses') || '').split(',').filter(Boolean));
+      bad.add('jayl@gblogix.com');
+      db.setSetting('bad_addresses', [...bad].join(','));
+      db.setSetting('jay_mailbox_fixed', '1');
+    }
     // Staff mailboxes given by the owner (James, Jay): once.
     if (!db.setting('staff_mailboxes_set')) {
       for (const r of require('./staffMail').assignMailboxes()) console.log(`Send-from mailbox ${r.mailbox}: ${r.user ? `${r.user} — ` : ''}${r.how}`);

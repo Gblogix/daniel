@@ -60,7 +60,7 @@ function bodyFromDraft(d) {
   const col = (arr, k) => arr.map((x) => x[k] ?? '');
   Object.assign(b, { ctn_no: col(c, 'container_no'), ctn_seal: col(c, 'seal_no'), ctn_size: col(c, 'size_type'), ctn_pkgs: col(c, 'packages'), ctn_kg: col(c, 'weight_kg'), ctn_cbm: col(c, 'cbm') });
   if (it.length) Object.assign(b, { item_buyer: col(it, 'buyer'), item_inv: col(it, 'invoice_no'), item_po: col(it, 'po_no'), item_desc: col(it, 'description'), item_hs: col(it, 'hs_code'),
-    item_qty: col(it, 'quantity'), item_unit: col(it, 'unit'), item_pkgs: col(it, 'packages'), item_kg: col(it, 'weight_kg'), item_cbm: col(it, 'cbm'), item_price: col(it, 'unit_price'), item_amount: col(it, 'amount'), item_upc: col(it, 'upc'), item_sku: col(it, 'sku'), item_pallet: col(it, 'pallet_no'), item_ctn: col(it, 'container_no') });
+    item_qty: col(it, 'quantity'), item_unit: col(it, 'unit'), item_pkgs: col(it, 'packages'), item_kg: col(it, 'weight_kg'), item_cbm: col(it, 'cbm'), item_price: col(it, 'unit_price'), item_amount: col(it, 'amount'), item_upc: col(it, 'upc'), item_sku: col(it, 'sku'), item_pallet: col(it, 'pallet_no'), item_ctn: col(it, 'container_no'), item_docs: col(it, 'doc_ids') });
   return b;
 }
 

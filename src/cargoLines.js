@@ -27,9 +27,14 @@ function sameLine(a, b) {
   return da === db || (Math.min(da.length, db.length) >= 6 && (da.includes(db) || db.includes(da)));
 }
 
-/** Fill the blanks of `into` from `from`; returns `into`. */
+/** Documents a line came from, as "12,15" — both lines' together. */
+const unionIds = (a, b) => [...new Set(`${a ?? ''},${b ?? ''}`.split(',').map((x) => x.trim()).filter(Boolean))].join(',') || null;
+
+/** Fill the blanks of `into` from `from` (and remember both lines' documents); returns `into`. */
 function fill(into, from) {
   for (const k of FIELDS) if (empty(into[k]) && !empty(from[k])) into[k] = from[k];
+  const ids = unionIds(into.doc_ids, from.doc_ids);
+  if (ids) into.doc_ids = ids;
   return into;
 }
 
@@ -69,4 +74,4 @@ function mergeIntoFile(existing, incoming) {
   return [...others, ...lines];
 }
 
-module.exports = { FIELDS, sameLine, fill, combine, mergeIntoFile };
+module.exports = { FIELDS, sameLine, fill, combine, mergeIntoFile, unionIds };

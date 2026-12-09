@@ -125,3 +125,19 @@ test('complementary documents: Excel has UPC / pallet, PDF has HS code / price â
     { doc_type: 'PL', items: [{ sku: 'X', description: 'Item X', quantity: 100, hs_code: '1' }, { sku: 'X', description: 'Item X', quantity: 50, hs_code: '1' }] }]);
   assert.deepEqual(split.items.map((i) => [i.pallet_no, i.quantity, i.hs_code]), [['P1', 100, '1'], ['P2', 50, '1']]);
 });
+
+test('deleting a P/L document removes its lines from the P/L and the loading plan', async () => {
+  const id = S.create({ mode: 'FCL', hbl_no: 'DEL-PL-1' });
+  const doc = (name) => Number(db.run("INSERT INTO documents (shipment_id, doc_type, filename) VALUES (?, 'PL', ?)", id, name).lastInsertRowid);
+  const a = doc('PL_excel.xlsx'); const b = doc('PL_scan.pdf');
+  S.saveLines(id, { item_desc: ['Cream', 'Toner', 'Hand typed'], item_qty: ['1', '2', '3'], item_pallet: ['P1', 'P2', 'P9'], item_ctn: ['TCNU1', 'TCNU1', 'TCNU1'],
+    item_docs: [`${a},${b}`, String(a), ''] });
+  assert.equal(P.plan(id).containers[0].pallets.length, 3);
+  assert.equal(S.removeDocLines(id, [a]), 1, 'Toner came only from the Excel');
+  assert.deepEqual(db.all('SELECT description, doc_ids FROM cargo_items WHERE shipment_id = ? ORDER BY id', id).map((r) => [r.description, r.doc_ids]),
+    [['Cream', String(b)], ['Hand typed', null]], 'Cream still on the PDF; the typed line stays while a P/L is on the file');
+  assert.deepEqual(P.plan(id).containers[0].pallets.map((p) => p.pallet_no), ['P1', 'P9'], 'P2 left the plan');
+  db.run('DELETE FROM documents WHERE id IN (?, ?)', a, b);
+  assert.equal(S.removeDocLines(id, [b]), 2, 'last P/L gone: its lines and the older untied ones go');
+  assert.equal(P.plan(id).any, false);
+});

@@ -73,8 +73,9 @@ async function processUpload(files, { userId, agentId, note, db = store.db }) {
       // A merged PDF becomes one document row per detected document (same file, page range in the name).
       const name = parts.length > 1 && ex.sheet ? `${f.originalname} [${ex.sheet}]` : parts.length > 1 && ex.pages ? `${f.originalname} [p.${ex.pages.join(',')}]` : f.originalname;
       perDoc.push({ filename: name, ...ex });
-      db.run(`INSERT INTO documents (intake_id, doc_type, filename, stored_path, mime, size, extracted_json, uploaded_by)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, intakeId, ex.doc_type, name, f.path, f.mimetype, f.size, JSON.stringify(ex), userId);
+      const docId = Number(db.run(`INSERT INTO documents (intake_id, doc_type, filename, stored_path, mime, size, extracted_json, uploaded_by)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, intakeId, ex.doc_type, name, f.path, f.mimetype, f.size, JSON.stringify(ex), userId).lastInsertRowid);
+      for (const i of ex.items || []) i.doc_ids = String(docId); // the lines remember their document (deleting it removes them)
     }
   }
   const draft = mergeExtractions(perDoc);
@@ -308,7 +309,7 @@ router.post('/intakes/:id/side', auth.requirePerm('intake'), async (req, res) =>
         const merged = S.mergeItems(cur, draft.items || []);
         const col = (x) => merged.map((i) => i[x] ?? '');
         Object.assign(body, { item_buyer: col('buyer'), item_inv: col('invoice_no'), item_po: col('po_no'), item_desc: col('description'), item_hs: col('hs_code'), item_qty: col('quantity'),
-          item_unit: col('unit'), item_pkgs: col('packages'), item_kg: col('weight_kg'), item_cbm: col('cbm'), item_price: col('unit_price'), item_amount: col('amount'), item_upc: col('upc'), item_sku: col('sku'), item_pallet: col('pallet_no'), item_ctn: col('container_no') });
+          item_unit: col('unit'), item_pkgs: col('packages'), item_kg: col('weight_kg'), item_cbm: col('cbm'), item_price: col('unit_price'), item_amount: col('amount'), item_upc: col('upc'), item_sku: col('sku'), item_pallet: col('pallet_no'), item_ctn: col('container_no'), item_docs: col('doc_ids') });
         continue;
       }
       if (`u_${k}` in b) body[k] = b[`u_${k}`];
@@ -356,7 +357,7 @@ async function applyPlan(req, res, intake) {
         const merged = S.mergeItems(cur.items, h.draft.items || []);
         const col = (k) => merged.map((x) => x[k] ?? '');
         Object.assign(body, { item_buyer: col('buyer'), item_inv: col('invoice_no'), item_po: col('po_no'), item_desc: col('description'), item_hs: col('hs_code'), item_qty: col('quantity'),
-          item_unit: col('unit'), item_pkgs: col('packages'), item_kg: col('weight_kg'), item_cbm: col('cbm'), item_price: col('unit_price'), item_amount: col('amount'), item_upc: col('upc'), item_sku: col('sku'), item_pallet: col('pallet_no'), item_ctn: col('container_no') });
+          item_unit: col('unit'), item_pkgs: col('packages'), item_kg: col('weight_kg'), item_cbm: col('cbm'), item_price: col('unit_price'), item_amount: col('amount'), item_upc: col('upc'), item_sku: col('sku'), item_pallet: col('pallet_no'), item_ctn: col('container_no'), item_docs: col('doc_ids') });
       }
       S.saveLines(id, body);
       const mine = [...h.docIds, ...plan.unassigned.filter((d) => Number(b[`doc_${d}`]) === i)];

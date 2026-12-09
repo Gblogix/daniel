@@ -193,10 +193,10 @@ async function importXlsx(shipmentId, buffer, { db = store.db } = {}) {
     db.run('DELETE FROM cargo_items WHERE shipment_id = ?', shipmentId);
     for (const l of lines) {
       const o = match(l) || {}; if (o.id) used.add(o.id);
-      db.run(`INSERT INTO cargo_items (shipment_id, buyer, invoice_no, po_no, description, hs_code, quantity, unit, packages, weight_kg, cbm, unit_price, amount, upc, sku, pallet_no, container_no, source)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'loadplan')`, shipmentId, o.buyer || null, o.invoice_no || null, l.po_no || o.po_no || null, l.description,
+      db.run(`INSERT INTO cargo_items (shipment_id, buyer, invoice_no, po_no, description, hs_code, quantity, unit, packages, weight_kg, cbm, unit_price, amount, upc, sku, pallet_no, container_no, doc_ids, source)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'loadplan')`, shipmentId, o.buyer || null, o.invoice_no || null, l.po_no || o.po_no || null, l.description,
       o.hs_code || null, l.quantity ?? o.quantity ?? null, l.unit || o.unit || null, l.packages ?? o.packages ?? null, l.weight_kg ?? o.weight_kg ?? null, o.cbm ?? null,
-      o.unit_price ?? null, o.amount ?? null, l.upc, l.sku, l.pallet_no, l.container_no);
+      o.unit_price ?? null, o.amount ?? null, l.upc, l.sku, l.pallet_no, l.container_no, o.doc_ids || null);
     }
   });
   sync(shipmentId, { db });

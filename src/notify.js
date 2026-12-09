@@ -119,7 +119,21 @@ function senderFor(shipmentId, { db = store.db, from = '' } = {}) {
   return ok(op?.email);
 }
 
+/** Addresses that do not exist (bounced): never emailed or suggested. Settings › bad_addresses, comma separated. */
+function badAddresses(db = store.db) {
+  return new Set(String(db.setting('bad_addresses') || '').split(/[,;\s]+/).map((x) => x.trim().toLowerCase()).filter(Boolean));
+}
+
 async function queueEmail({ shipmentId = null, kind, to, cc = [], bcc = [], replyTo = [], subject, html, documents = [], from = '' }, { db = store.db } = {}) {
+  const bad = badAddresses(db);
+  if (bad.size) {
+    const ok = (list) => list.filter((a) => !bad.has(String(a).trim().toLowerCase()));
+    to = ok(to); cc = ok(cc); bcc = ok(bcc); replyTo = ok(replyTo);
+    if (!to.length) {
+      if (!cc.length && !bcc.length) throw Object.assign(new Error(`No valid address left — ${[...bad].join(', ')} does not exist`), { status: 400, expose: true });
+      to = cc.length ? [cc.shift()] : [bcc.shift()];
+    }
+  }
   const attachments = documents.map((d) => ({ id: d.id, filename: d.filename, path: d.stored_path }));
   const sender = senderFor(shipmentId, { db, from });
   const res = db.run(`INSERT INTO emails (shipment_id, kind, to_addr, cc_addr, bcc_addr, reply_to, subject, body_html, attachments_json, from_addr)
@@ -346,7 +360,8 @@ function rememberedRecipients(s, kind, { db = store.db } = {}) {
     WHERE e.kind = ? AND e.status <> 'FAILED' AND sh.id <> ? ORDER BY e.id DESC LIMIT 500`, m.emailKind, s.id);
   const hit = rows.find((r) => m.same(s, r));
   if (!hit) return null;
-  const list = (v) => String(v || '').split(/[,;\s]+/).map((x) => x.trim()).filter((x) => /.+@.+\..+/.test(x));
+  const bad = badAddresses(db);
+  const list = (v) => String(v || '').split(/[,;\s]+/).map((x) => x.trim()).filter((x) => /.+@.+\..+/.test(x) && !bad.has(x.toLowerCase()));
   return { to: list(hit.to_addr), cc: list(hit.cc_addr), bcc: list(hit.bcc_addr), from: { id: hit.sid, ref_no: hit.ref_no, date: hit.created_at, who: m.label(hit), kind } };
 }
 
@@ -372,6 +387,7 @@ function addressBook(q = '', { db = store.db, shipmentId = null, limit = 20 } = 
     for (const e of here) put(e.toLowerCase(), () => ({ here: true }));
   }
   for (const u of db.all("SELECT lower(email) AS e FROM users WHERE COALESCE(no_mail, 0) = 1")) book.delete(u.e); // sign-ins without a mailbox
+  for (const e of badAddresses(db)) book.delete(e);
   const t = String(q || '').trim().toLowerCase();
   const hit = (x) => !t || x.email.includes(t) || x.name.toLowerCase().includes(t);
   const starts = (x) => (t && (x.email.startsWith(t) || x.name.toLowerCase().startsWith(t)) ? 1 : 0);
@@ -436,7 +452,7 @@ async function sendComposed({ kind, shipmentId, to, cc = [], bcc = [], replyTo =
   return id;
 }
 
-module.exports = { addressBook, senderFor, rememberedRecipients, rememberedGreeting, COMPOSE, composeDefaults, sendComposed,
+module.exports = { badAddresses, addressBook, senderFor, rememberedRecipients, rememberedGreeting, COMPOSE, composeDefaults, sendComposed,
   docContext, storeGenerated, subjectLine, recipients, generateDocument, queueEmail, deliver, summaryHtml, deliveryProblem, lastEmailId,
   sendBrokerPacket, sendCustomerUpdate, sendDeliveryOrder, onDocumentsApplied, onShipmentChanged,
 };

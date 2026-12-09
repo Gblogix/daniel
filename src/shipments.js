@@ -315,11 +315,11 @@ function saveLines(id, body, { db = store.db } = {}) {
         const t = (k) => String(arr(body[k])[i] ?? '').trim() || null;
         const up = (k) => (t(k) ? t(k).toUpperCase().replace(/\s+/g, '') : null);
         db.run(`INSERT INTO cargo_items (shipment_id, buyer, invoice_no, po_no, description, hs_code, quantity, unit, packages, weight_kg, cbm, unit_price, amount,
-            upc, sku, pallet_no, container_no) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            upc, sku, pallet_no, container_no, doc_ids) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           id, t('item_buyer'), t('item_inv'), t('item_po'), String(d).trim(), t('item_hs'), n(arr(body.item_qty)[i]),
           t('item_unit'), n(arr(body.item_pkgs)[i]), n(arr(body.item_kg)[i]), n(arr(body.item_cbm)[i]),
           n(arr(body.item_price)[i]), n(arr(body.item_amount)[i]),
-          t('item_upc') ? t('item_upc').replace(/\s+/g, '') : null, t('item_sku'), up('item_pallet'), up('item_ctn'));
+          t('item_upc') ? t('item_upc').replace(/\s+/g, '') : null, t('item_sku'), up('item_pallet'), up('item_ctn'), t('item_docs'));
       });
     });
     require('./pallets').sync(id, { db });
@@ -616,6 +616,30 @@ function guessCustomer(s, db = store.db) {
  * Cargo lines after adding a P/L: lines of the invoices in `incoming` are replaced, other invoices' lines are kept
  * (a second P/L uploaded later does not wipe the first). Without invoice numbers the new list replaces the old one.
  */
+/**
+ * A P/L / C/I document deleted from a file: its lines go too (unless another document still has them). When no
+ * packing list is left on the file, lines read before lines were tied to documents go as well; lines typed by hand
+ * on a file that still has its documents, and loading-plan Excel lines, stay.
+ */
+function removeDocLines(shipmentId, docIds, { db = store.db } = {}) {
+  const gone = new Set(docIds.map(String));
+  const lines = db.all('SELECT id, doc_ids, source FROM cargo_items WHERE shipment_id = ?', shipmentId);
+  const plLeft = db.get("SELECT 1 FROM documents WHERE shipment_id = ? AND doc_type IN ('PL', 'CI', 'CIPL')", shipmentId);
+  let removed = 0;
+  db.tx(() => {
+    for (const l of lines) {
+      if (l.doc_ids) {
+        const rest = l.doc_ids.split(',').filter((x) => x && !gone.has(x));
+        if (rest.length === l.doc_ids.split(',').filter(Boolean).length) continue;
+        if (rest.length) db.run('UPDATE cargo_items SET doc_ids = ? WHERE id = ?', rest.join(','), l.id);
+        else { db.run('DELETE FROM cargo_items WHERE id = ?', l.id); removed++; }
+      } else if (!plLeft && !['loadplan', 'sheet'].includes(l.source)) { db.run('DELETE FROM cargo_items WHERE id = ?', l.id); removed++; }
+    }
+  });
+  if (removed) require('./pallets').sync(shipmentId, { db });
+  return removed;
+}
+
 /** Lines on the file + lines of a new document: same goods combined, a re-issued P/L replaces (see cargoLines). */
 function mergeItems(existing, incoming) {
   return require('./cargoLines').mergeIntoFile(existing, incoming);
@@ -631,5 +655,5 @@ function setClosed(id, closed, { db = store.db, userId = null } = {}) {
 module.exports = { etaOrder,
   MODES, isMisc, REQUIRED, MASTER_REQUIRED, missingRequired, STATUSES, STATUS_INDEX, CUSTOMS_STATUSES, HOLD_TYPES, EDITABLE_FIELDS, checklist, lfdInfo,
   statusLabel, normalizeInput, saveLines, nextRefNo, create, update, addEvent, list, find, scopeFor, tracking,
-  UPPER_FIELDS, inferStatus, mergeItems, guessCustomer, shortParty, fileName, billingState, stage, refreshClosed, setClosed, RECEIVABLE, timeline, costState, customerStep,
+  removeDocLines, UPPER_FIELDS, inferStatus, mergeItems, guessCustomer, shortParty, fileName, billingState, stage, refreshClosed, setClosed, RECEIVABLE, timeline, costState, customerStep,
 };

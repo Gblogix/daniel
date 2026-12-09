@@ -260,7 +260,7 @@
         <td><input data-conv="lbs" data-conv-of="item_kg" value="<%= conv('lbs', i.weight_kg) %>" readonly tabindex="-1" class="conv-ro" title="Pounds — worked out from KG"></td>
         <td><input name="item_cbm" value="<%= i.cbm ?? '' %>"></td>
         <td><input data-conv="ft³" data-conv-of="item_cbm" value="<%= conv('ft³', i.cbm) %>" readonly tabindex="-1" class="conv-ro" title="Cubic feet — worked out from CBM"></td>
-        <td><input type="hidden" name="item_price" value="<%= i.unit_price ?? '' %>"><input type="hidden" name="item_amount" value="<%= i.amount ?? '' %>">
+        <td><input type="hidden" name="item_price" value="<%= i.unit_price ?? '' %>"><input type="hidden" name="item_amount" value="<%= i.amount ?? '' %>"><input type="hidden" name="item_docs" value="<%= i.doc_ids || '' %>">
           <button type="button" class="btn secondary small" data-remove-row>✕</button></td>
       </tr>
     <% }) %>

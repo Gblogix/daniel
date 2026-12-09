@@ -146,7 +146,7 @@ test('staff send-from mailboxes: James and Jay matched once by name; a set mailb
   const r = assignMailboxes();
   assert.deepEqual(r.map((x) => x.how), ['set', 'set']);
   assert.equal(db.get('SELECT mail_from FROM users WHERE id = ?', james).mail_from, 'jamesp@gblogix.com');
-  assert.equal(db.get('SELECT mail_from FROM users WHERE id = ?', jay).mail_from, 'JayL@gblogix.com');
+  assert.equal(db.get('SELECT mail_from FROM users WHERE id = ?', jay).mail_from, 'jaylee@gblogix.com');
   const u = db.get('SELECT * FROM users WHERE id = ?', james);
   assert.equal(ctx.run({ user: u }, () => notify.senderFor(null)), 'jamesp@gblogix.com');
   add('james.k@gblogix.com', 'James Kim');
@@ -231,4 +231,15 @@ test('send window address book: every party email and earlier recipient, this fi
   assert.ok(all.includes('kim@otherclient.example'), 'emailed before on another file');
   assert.ok(!all.includes('digest.only@gblogix.com'), 'internal digests are not suggestions');
   assert.deepEqual(notify.addressBook('book broker').map((a) => a.email), ['desk@bookbroker.example'], 'found by the party name');
+});
+
+test('a bounced address (JayL@) is never emailed or suggested', async () => {
+  const notify = require('../src/notify');
+  const db = store.db;
+  db.setSetting('bad_addresses', 'jayl@gblogix.com');
+  const id = await notify.queueEmail({ kind: 'TEST', to: ['cust@example.com'], cc: ['JayL@gblogix.com', 'jaylee@gblogix.com'], subject: 'x', html: 'x' });
+  assert.equal(db.get('SELECT cc_addr FROM emails WHERE id = ?', id).cc_addr, 'jaylee@gblogix.com');
+  assert.ok(!notify.addressBook('jayl', { limit: 50 }).some((a) => a.email === 'jayl@gblogix.com'));
+  await assert.rejects(notify.queueEmail({ kind: 'TEST', to: ['JayL@gblogix.com'], subject: 'x', html: 'x' }), /does not exist/);
+  db.setSetting('bad_addresses', '');
 });

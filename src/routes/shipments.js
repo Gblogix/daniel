@@ -568,17 +568,20 @@ router.post('/shipments/:id/documents', auth.requirePerm('shipments_edit'), uplo
   for (const f of files) {
     if (same(f)) { skipped++; if (f.path) fs.rmSync(f.path, { force: true }); continue; }
     let stored = f.path;
+    let got = [];
     if (readLines) {
-      const got = await require('../extract/index').extractFile({ buffer: f.buffer, filename: f.filename, mime: f.mime, docTypeHint: req.body.doc_type === 'CIPL' ? 'AUTO' : req.body.doc_type }).catch(() => []);
-      parts.push(...got.map((p) => ({ ...p, doc_type: p.doc_type === 'OTHER' ? req.body.doc_type : p.doc_type })));
+      got = (await require('../extract/index').extractFile({ buffer: f.buffer, filename: f.filename, mime: f.mime, docTypeHint: req.body.doc_type === 'CIPL' ? 'AUTO' : req.body.doc_type }).catch(() => []))
+        .map((p) => ({ ...p, doc_type: p.doc_type === 'OTHER' ? req.body.doc_type : p.doc_type }));
+      parts.push(...got);
     }
     if (!stored) {
       stored = path.join(config.uploadDir, 'shipments', `${crypto.randomBytes(12).toString('hex')}${path.extname(f.filename).toLowerCase()}`);
       fs.writeFileSync(stored, f.buffer);
     }
-    store.db.run(`INSERT INTO documents (shipment_id, doc_type, filename, stored_path, mime, size, customer_visible, uploaded_by)
+    const docId = Number(store.db.run(`INSERT INTO documents (shipment_id, doc_type, filename, stored_path, mime, size, customer_visible, uploaded_by)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, id, req.body.doc_type === 'CIPL' ? 'CI' : req.body.doc_type || 'OTHER', f.filename, stored, f.mime, f.buffer.length,
-    req.body.customer_visible ? 1 : 0, req.user.id);
+    req.body.customer_visible ? 1 : 0, req.user.id).lastInsertRowid);
+    for (const p of got) for (const i of p.items || []) i.doc_ids = String(docId); // deleting this document takes its lines along
   }
   let added = '';
   if (parts.length) {
@@ -588,7 +591,7 @@ router.post('/shipments/:id/documents', auth.requirePerm('shipments_edit'), uplo
       const merged = S.mergeItems(cur, items);
       const col = (k) => merged.map((i) => i[k] ?? '');
       S.saveLines(id, { item_buyer: col('buyer'), item_inv: col('invoice_no'), item_po: col('po_no'), item_desc: col('description'), item_hs: col('hs_code'),
-        item_qty: col('quantity'), item_unit: col('unit'), item_pkgs: col('packages'), item_kg: col('weight_kg'), item_cbm: col('cbm'), item_price: col('unit_price'), item_amount: col('amount'), item_upc: col('upc'), item_sku: col('sku'), item_pallet: col('pallet_no'), item_ctn: col('container_no') });
+        item_qty: col('quantity'), item_unit: col('unit'), item_pkgs: col('packages'), item_kg: col('weight_kg'), item_cbm: col('cbm'), item_price: col('unit_price'), item_amount: col('amount'), item_upc: col('upc'), item_sku: col('sku'), item_pallet: col('pallet_no'), item_ctn: col('container_no'), item_docs: col('doc_ids') });
       const invs = [...new Set(items.map((i) => i.invoice_no).filter(Boolean))];
       const joined = items.filter((n) => cur.some((o) => require('../cargoLines').sameLine(n, o))).length;
       added = joined ? ` · P/L: ${joined} line(s) combined with the lines already on the file${items.length > joined ? `, ${items.length - joined} added` : ''}${invs.length ? ` (${invs.join(', ')})` : ''}`
@@ -617,6 +620,7 @@ router.post('/documents/delete', auth.requirePerm('shipments_edit'), (req, res) 
   const back = sid ? `/shipments/${sid}#docs` : mid ? `/masters/${mid}` : '/shipments';
   if (!ids.length) { flash(req, 'err', 'Tick the documents to delete first'); return res.redirect(back); }
   const files = [];
+  const plGone = [];
   let n = 0;
   db.tx(() => {
     for (const id of ids) {
@@ -627,13 +631,17 @@ router.post('/documents/delete', auth.requirePerm('shipments_edit'), (req, res) 
       if (auth.ACCOUNTING_DOCS.includes(d.doc_type) && !auth.canAccounting(req.user)) continue;
       db.run('UPDATE invoices SET document_id = NULL WHERE document_id = ?', d.id);
       db.run('DELETE FROM documents WHERE id = ?', d.id);
+      if (d.shipment_id && ['PL', 'CI', 'CIPL'].includes(d.doc_type)) plGone.push(d);
       if (d.stored_path && !db.get('SELECT 1 FROM documents WHERE stored_path = ?', d.stored_path)) files.push(d.stored_path);
       n++;
     }
   });
   for (const f of [...new Set(files)]) { try { fs.unlinkSync(f); } catch { /* already gone */ } }
-  if (n && sid) S.addEvent(sid, 'DOCS_DELETED', `${n} document(s) deleted`, { userId: req.user.id, customerVisible: false });
-  if (n) flash(req, 'ok', `${n} document${n === 1 ? '' : 's'} deleted`);
+  // A packing list deleted: its lines leave the P/L and the loading plan too.
+  let lines = 0;
+  for (const s of [...new Set(plGone.map((d) => d.shipment_id))]) lines += S.removeDocLines(s, plGone.filter((d) => d.shipment_id === s).map((d) => d.id));
+  if (n && sid) S.addEvent(sid, 'DOCS_DELETED', `${n} document(s) deleted${lines ? ` · ${lines} P/L line(s) removed with them` : ''}`, { userId: req.user.id, customerVisible: false });
+  if (n) flash(req, 'ok', `${n} document${n === 1 ? '' : 's'} deleted${lines ? ` · ${lines} P/L line(s) removed from the P/L and loading plan` : ''}`);
   else flash(req, 'err', 'Nothing deleted — the document is no longer on this file (refresh the page), or it is an accounting document you may not change');
   res.redirect(back);
 });

@@ -287,7 +287,7 @@
               <% if (d.from_master) { %><a class="badge" href="/masters/<%= s.master_id %>" title="On the master B/L">master</a><% } %></td>
             <td class="nowrap">
               <button class="btn secondary small" formaction="/documents/<%= d.id %>/visibility" title="Toggle customer visibility"><%= d.customer_visible ? '👁 Customer' : 'Internal' %></button>
-              <% if (edit) { %><button class="btn secondary small" name="one" value="<%= d.id %>" title="Delete" data-confirm="<%= d.from_master ? `${d.filename} is on the master — delete it from the master and every house file?` : `Delete ${d.filename}?` %>">🗑</button><% } %>
+              <% if (edit) { %><button class="btn secondary small" name="one" value="<%= d.id %>" title="Delete" data-confirm="<%= d.from_master ? `${d.filename} is on the master — delete it from the master and every house file?` : `Delete ${d.filename}?${['PL', 'CI', 'CIPL'].includes(d.doc_type) ? ' Its lines leave the P/L and the loading plan too.' : ''}` %>">🗑</button><% } %>
             </td>
           </tr>
         <% }) %>
