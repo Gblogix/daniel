@@ -1,34 +1,51 @@
-<%# Loading plan: containers → pallets in loading order → goods (SKU / UPC). locals: s, plan, editable (staff), compact %>
+<%# Loading plan: containers → pallets in loading order → goods (UPC / SKU). locals: s, plan, editable (staff), compact %>
 <% const n = (v, d = 0) => (v == null || v === '' ? '' : fmtNum(v, d)); %>
-<div class="loadplan" data-loadplan>
+<div class="loadplan" data-loadplan data-sid="<%= s.id %>" data-csrf="<%= csrf %>">
   <div class="lp-head">
-    <input type="search" class="lp-find" data-lp-find placeholder="Find a SKU, UPC or product — shows its container and pallet" aria-label="Find SKU or UPC">
+    <input type="search" class="lp-find" data-lp-find placeholder="Find a UPC, SKU or product — shows its container and pallet" aria-label="Find UPC or SKU">
+    <div class="seg lp-order" role="group" aria-label="Order">
+      <a href="#" class="on" data-lp-dir="load" title="Order 1 = at the nose, loaded first">Nose → Doors</a>
+      <a href="#" data-lp-dir="unload" title="As it comes out: the doors first">Doors → Nose</a></div>
     <a class="btn secondary small" href="/shipments/<%= s.id %>/loading.xlsx">⬇ Excel</a>
     <% if (locals.compact) { %><a class="btn secondary small" href="/shipments/<%= s.id %>/loading">Open full page ↗</a><% } %>
   </div>
-  <p class="lp-none muted small" data-lp-none hidden>No SKU / UPC / product matches.</p>
-  <% plan.containers.forEach((c) => { %>
-  <section class="lp-ctn" data-lp-ctn>
+  <% if (editable) { %><details class="lp-upload"><summary class="small"><b>✎ Change the plan</b> — drag pallets, or edit it in Excel</summary>
+    <ul class="small" style="margin:6px 0">
+      <li><b>On screen:</b> drag a pallet box in the container strip to its place (or onto another container). ↑ ↓ next to each pallet do the same one step at a time.</li>
+      <li><b>In Excel:</b> <a href="/shipments/<%= s.id %>/loading.xlsx">download this plan</a> (or a <a href="/loading-template.xlsx">blank template</a> with instructions), change Container / Load order / Pallet, then upload it here.</li></ul>
+    <form method="post" action="/shipments/<%= s.id %>/loading/import?_csrf=<%= csrf %>" enctype="multipart/form-data" class="actions">
+      <input type="file" name="file" accept=".xlsx" required aria-label="Loading plan Excel">
+      <button class="btn small" data-confirm="Upload this loading plan? The file's P/L lines are replaced by the sheet (buyer, invoice no., HS code and price are kept for the same UPC / SKU).">⬆ Upload Excel</button></form></details><% } %>
+  <p class="lp-none muted small" data-lp-none hidden>No UPC / SKU / product matches.</p>
+  <% plan.containers.forEach((c) => { const doors = [...c.pallets].sort((a, b) => (b.seq || 0) - (a.seq || 0)).slice(0, c.pallets.length > 3 ? 2 : 1); /* the door-side row: 2 pallets side by side in a loaded box, 1 when it holds only a few */ %>
+  <section class="lp-ctn" data-lp-ctn="<%= c.container_no %>">
     <h3><span class="mono"><%= c.container_no || 'No container given' %></span><% if (c.size_type) { %> <span class="muted">· <%= c.size_type %></span><% } %>
       <span class="muted small"> · <%= c.total.pallets %> pallet<%= c.total.pallets === 1 ? '' : 's' %><%= c.total.cartons ? ` · ${n(c.total.cartons)} ctns` : '' %><%= c.total.quantity ? ` · ${n(c.total.quantity)} pcs` : '' %><%= c.total.weight_kg ? ` · ${n(c.total.weight_kg, 1)} kg` : '' %></span></h3>
     <% if (c.pallets.length) { %>
-    <%# The container seen from the side: first loaded at the nose (front wall), last at the doors. %>
-    <div class="lp-strip" aria-label="Pallets in loading order">
+    <%# The container from the side: the nose (front wall, loaded first) on the left, the doors (out first) on the right. %>
+    <div class="lp-strip" data-lp-strip="<%= c.container_no %>" aria-label="Pallets in loading order">
       <span class="lp-end">Nose</span>
-      <% c.pallets.forEach((p) => { %><a class="lp-box" href="#pallet-<%= p.id %>" title="Pallet <%= p.pallet_no %> — <%= p.items.length %> line(s)" data-lp-box="<%= p.id %>"><b><%= p.seq %></b><span><%= p.pallet_no %></span></a><% }) %>
-      <span class="lp-end">Doors</span>
+      <div class="lp-boxes" data-lp-boxes>
+      <% c.pallets.forEach((p) => { const atDoor = doors.includes(p); %><a class="lp-box<%= atDoor ? ' lp-door' : '' %>" href="#pallet-<%= p.id %>" title="Pallet <%= p.pallet_no %> — <%= p.items.map((i) => i.upc || i.sku || i.description).join(', ') %>" data-lp-box="<%= p.id %>" <%- editable ? 'draggable="true"' : '' %>><b><%= p.seq %></b><span><%= p.pallet_no %></span></a><% }) %>
+      </div>
+      <span class="lp-end lp-end-door">Doors 🚪</span>
+    </div>
+    <div class="lp-doorbox">
+      <b>🚪 At the doors — comes out first:</b>
+      <% doors.forEach((p) => { %><div class="lp-doorline"><a href="#pallet-<%= p.id %>">Pallet <b class="mono"><%= p.pallet_no %></b></a> <span class="muted">(order <%= p.seq %>)</span> —
+        <%= p.items.map((i) => `${i.upc ? `UPC ${i.upc} · ` : ''}${i.sku ? `${i.sku} · ` : ''}${i.description}${i.quantity != null ? ` × ${n(i.quantity)}` : ''}`).join(' / ') || 'no goods listed' %></div><% }) %>
     </div><% } %>
     <div class="tablewrap"><table class="t small lp-table">
-      <thead><tr><th style="width:56px">Order</th><th>Pallet</th><th>SKU</th><th>UPC</th><th>Product</th><th class="right">Qty</th><th class="right">Ctns</th><th class="right">KG</th><% if (editable) { %><th></th><% } %></tr></thead>
-      <% c.pallets.forEach((p) => { const rows = p.items.length || 1; %>
-        <tbody class="lp-pallet" id="pallet-<%= p.id %>" data-lp-pallet="<%= p.id %>">
+      <thead><tr><th style="width:56px">Order</th><th>Pallet</th><th>UPC</th><th>SKU</th><th>Product</th><th class="right">Qty</th><th class="right">Ctns</th><th class="right">KG</th><% if (editable) { %><th></th><% } %></tr></thead>
+      <% c.pallets.forEach((p) => { const rows = p.items.length || 1; const atDoor = doors.includes(p); %>
+        <tbody class="lp-pallet<%= atDoor ? ' lp-door' : '' %>" id="pallet-<%= p.id %>" data-lp-pallet="<%= p.id %>">
         <% (p.items.length ? p.items : [{}]).forEach((i, k) => { %>
-          <tr data-lp-line="<%= [i.sku, i.upc, i.description, i.po_no].filter(Boolean).join(' ').toLowerCase() %>">
-            <% if (!k) { %><td rowspan="<%= rows %>" class="lp-seq"><b><%= p.seq %></b></td>
+          <tr data-lp-line="<%= [i.upc, i.sku, i.description, i.po_no].filter(Boolean).join(' ').toLowerCase() %>">
+            <% if (!k) { %><td rowspan="<%= rows %>" class="lp-seq"><b><%= p.seq %></b><% if (atDoor) { %><div class="lp-doortag">🚪 doors</div><% } %></td>
               <td rowspan="<%= rows %>" class="lp-pno"><b class="mono"><%= p.pallet_no %></b>
                 <div class="muted small"><%= [p.dims, p.weight_kg != null ? `${n(p.weight_kg, 1)} kg` : (p.weight_items ? `${n(p.weight_items, 1)} kg (goods)` : ''), p.cartons ? `${n(p.cartons)} ctns` : ''].filter(Boolean).join(' · ') %></div>
                 <% if (p.note) { %><div class="small"><%= p.note %></div><% } %></td><% } %>
-            <td class="mono"><%= i.sku || '' %></td><td class="mono"><%= i.upc || '' %></td><td><%= i.description || '' %></td>
+            <td class="mono"><%= i.upc || '' %></td><td class="mono"><%= i.sku || '' %></td><td><%= i.description || '' %></td>
             <td class="right nowrap"><%= n(i.quantity) %> <%= i.unit || '' %></td><td class="right"><%= n(i.packages) %></td><td class="right"><%= n(i.weight_kg, 1) %></td>
             <% if (editable && !k) { %><td rowspan="<%= rows %>" class="nowrap lp-tools">
               <form method="post" action="/pallets/<%= p.id %>/move" class="inline"><input type="hidden" name="_csrf" value="<%= csrf %>">
@@ -44,9 +61,9 @@
         </tbody>
       <% }) %>
       <% if (c.loose.length) { %><tbody class="lp-pallet lp-loose" data-lp-pallet="loose">
-        <% c.loose.forEach((i, k) => { %><tr data-lp-line="<%= [i.sku, i.upc, i.description, i.po_no].filter(Boolean).join(' ').toLowerCase() %>">
+        <% c.loose.forEach((i, k) => { %><tr data-lp-line="<%= [i.upc, i.sku, i.description, i.po_no].filter(Boolean).join(' ').toLowerCase() %>">
           <% if (!k) { %><td rowspan="<%= c.loose.length %>" colspan="2" class="muted small">Not on a pallet</td><% } %>
-          <td class="mono"><%= i.sku || '' %></td><td class="mono"><%= i.upc || '' %></td><td><%= i.description %></td>
+          <td class="mono"><%= i.upc || '' %></td><td class="mono"><%= i.sku || '' %></td><td><%= i.description %></td>
           <td class="right nowrap"><%= n(i.quantity) %> <%= i.unit || '' %></td><td class="right"><%= n(i.packages) %></td><td class="right"><%= n(i.weight_kg, 1) %></td><% if (editable && !k) { %><td rowspan="<%= c.loose.length %>"></td><% } %></tr><% }) %>
       </tbody><% } %>
     </table></div>

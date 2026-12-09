@@ -1096,4 +1096,44 @@ document.querySelectorAll('[data-loadplan]').forEach((root) => {
     const none = root.querySelector('[data-lp-none]'); if (none) none.hidden = any || !q;
   };
   input.addEventListener('input', apply);
+  // Nose → Doors (loading order) or Doors → Nose (as it comes out of the container).
+  root.querySelectorAll('[data-lp-dir]').forEach((a) => a.addEventListener('click', (e) => {
+    e.preventDefault();
+    const out = a.dataset.lpDir === 'unload';
+    root.querySelectorAll('[data-lp-dir]').forEach((x) => x.classList.toggle('on', x === a));
+    root.classList.toggle('lp-unload', out);
+    root.querySelectorAll('.lp-table').forEach((t) => {
+      const bodies = [...t.querySelectorAll('tbody.lp-pallet:not(.lp-loose)')];
+      bodies.sort((x, y) => Number(x.querySelector('.lp-seq b').textContent) - Number(y.querySelector('.lp-seq b').textContent));
+      if (out) bodies.reverse();
+      const loose = t.querySelector('tbody.lp-loose');
+      bodies.forEach((b) => t.insertBefore(b, loose));
+    });
+  }));
+  // Staff: drag a pallet box to its place, or onto another container's strip; saved at once.
+  let dragged = null;
+  root.querySelectorAll('.lp-box[draggable]').forEach((box) => {
+    box.addEventListener('dragstart', (e) => { dragged = box; box.classList.add('lp-dragging'); e.dataTransfer.effectAllowed = 'move'; });
+    box.addEventListener('dragend', () => { box.classList.remove('lp-dragging'); dragged = null; });
+  });
+  root.querySelectorAll('[data-lp-boxes]').forEach((zone) => {
+    zone.addEventListener('dragover', (e) => {
+      if (!dragged) return;
+      e.preventDefault();
+      const after = [...zone.querySelectorAll('.lp-box:not(.lp-dragging)')].find((b) => { const r = b.getBoundingClientRect(); return e.clientX < r.left + r.width / 2; });
+      zone.insertBefore(dragged, after || null);
+    });
+    zone.addEventListener('drop', async (e) => {
+      e.preventDefault();
+      const layout = [...root.querySelectorAll('[data-lp-strip]')].map((s) => ({ container_no: s.dataset.lpStrip, ids: [...s.querySelectorAll('.lp-box')].map((b) => b.dataset.lpBox) }));
+      root.classList.add('lp-saving');
+      try {
+        const r = await fetch(`/shipments/${root.dataset.sid}/loading/order`, { method: 'POST', headers: { Accept: 'application/json', 'Content-Type': 'application/x-www-form-urlencoded' },
+          body: new URLSearchParams({ _csrf: root.dataset.csrf, layout: JSON.stringify(layout) }) });
+        const j = await r.json().catch(() => ({}));
+        if (!r.ok || !j.ok) window.alert(j.error || `Could not save (${r.status})`);
+      } catch (err) { window.alert('Could not save the new order — check the connection'); }
+      location.reload();
+    });
+  });
 });

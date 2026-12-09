@@ -950,3 +950,17 @@ input.del-box { accent-color: #dc2626; }
 .lp-table .lp-tools { vertical-align: top; }
 .lp-edit form { display: grid; gap: 4px; margin-top: 4px; min-width: 200px; }
 .lp-loose td { background: #f8fafc; }
+.lp-boxes { display: flex; gap: 3px; flex: 1; min-height: 40px; align-items: stretch; }
+.loadplan.lp-unload .lp-strip { flex-direction: row-reverse; }
+.loadplan.lp-unload .lp-boxes { flex-direction: row-reverse; justify-content: flex-start; }
+.lp-box[draggable] { cursor: grab; }
+.lp-box.lp-dragging { opacity: .4; }
+.lp-box.lp-door { background: #fdba74; border-color: #c2410c; color: #7c2d12; }
+.lp-end-door { color: #c2410c; font-weight: 700; }
+.lp-doorbox { margin: 0 0 8px; padding: 8px 10px; background: #fff7ed; border: 1px solid #fdba74; border-radius: 6px; font-size: 13px; }
+.lp-doorline { margin-top: 3px; }
+.lp-table tbody.lp-door td.lp-seq, .lp-table tbody.lp-door td.lp-pno { background: #ffedd5; }
+.lp-doortag { font-size: 10px; color: #c2410c; font-weight: 700; white-space: nowrap; }
+.loadplan.lp-saving { opacity: .6; pointer-events: none; }
+.lp-upload { margin: 0 0 10px; padding: 6px 10px; background: #f8fafc; border: 1px dashed #cbd5e1; border-radius: 6px; }
+.lp-order a { font-size: 12.5px; }

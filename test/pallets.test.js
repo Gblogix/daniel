@@ -61,6 +61,31 @@ test('loading plan: containers → pallets in order → goods; reorder, size / w
   const buf = await P.toXlsx(S.find(id, null));
   const ExcelJS = require('exceljs'); const wb = new ExcelJS.Workbook(); await wb.xlsx.load(buf);
   const rows = []; wb.worksheets[0].eachRow((r, n) => { if (n > 1) rows.push([r.getCell(1).value, r.getCell(2).value, r.getCell(3).value, r.getCell(4).value, String(r.getCell(5).value)]); });
-  assert.deepEqual(rows[0], ['TCNU7654321', 1, 'P2', 'SB-2001', '880001234581']);
+  assert.deepEqual(rows[0], ['TCNU7654321', 1, 'P2', '880001234581', 'SB-2001'], 'UPC before SKU');
   assert.equal(rows.length, 4);
+
+  // Drag & drop: P3 moved from the 2nd container to the front of the first.
+  const ids = Object.fromEntries(db.all('SELECT pallet_no, id FROM pallets WHERE shipment_id = ?', id).map((r) => [r.pallet_no, r.id]));
+  assert.equal(P.reorder(id, [{ container_no: 'TCNU7654321', ids: [ids.P3, ids.P2, ids.P1] }, { container_no: 'MSKU1112223', ids: [] }]), null);
+  plan = P.plan(id);
+  assert.deepEqual(plan.containers[0].pallets.map((p) => p.pallet_no), ['P3', 'P2', 'P1']);
+  assert.equal(db.get("SELECT container_no FROM cargo_items WHERE shipment_id = ? AND pallet_no = 'P3'", id).container_no, 'TCNU7654321', 'its goods moved too');
+
+  // Excel round trip: download, change the order / container in Excel, upload.
+  const ExcelJS2 = require('exceljs'); const wb2 = new ExcelJS2.Workbook(); await wb2.xlsx.load(await P.toXlsx(S.find(id, null)));
+  const ws2 = wb2.worksheets[0];
+  ws2.eachRow((r, k) => { if (k > 1 && r.getCell(3).value === 'P1') { r.getCell(1).value = 'MSKU1112223'; r.getCell(2).value = 1; } });
+  db.run("UPDATE cargo_items SET buyer = 'Target', hs_code = '3304.99' WHERE shipment_id = ? AND sku = 'SB-1447'", id);
+  const r = await P.importXlsx(id, Buffer.from(await wb2.xlsx.writeBuffer()));
+  assert.equal(r.lines, 4);
+  plan = P.plan(id);
+  assert.deepEqual(plan.containers.map((c) => [c.container_no, c.pallets.map((p) => p.pallet_no)]), [['TCNU7654321', ['P3', 'P2']], ['MSKU1112223', ['P1']]]);
+  const kept = db.get("SELECT buyer, hs_code FROM cargo_items WHERE shipment_id = ? AND sku = 'SB-1447'", id);
+  assert.deepEqual([kept.buyer, kept.hs_code], ['Target', '3304.99'], 'buyer / HS code of the same SKU kept');
+});
+
+test('blank loading-plan template reads back as its example lines (merged cells carried down)', async () => {
+  const lines = await P.readXlsx(Buffer.from(await P.template()));
+  assert.deepEqual(lines.map((l) => [l.container_no, l.seq, l.pallet_no, l.upc, l.sku]),
+    [['TCNU1234567', 1, 'P1', '012345678905', 'SKU-001'], ['TCNU1234567', 1, 'P1', '012345678912', 'SKU-002'], ['TCNU1234567', 2, 'P2', '012345678929', 'SKU-003']]);
 });

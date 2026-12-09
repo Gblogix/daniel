@@ -210,6 +210,36 @@ router.get('/shipments/:id/loading.xlsx', auth.requireLogin, async (req, res) =>
   res.set('Content-Disposition', `attachment; filename="Loading plan ${String(s.hbl_no || s.ref_no).replace(/[^\w-]+/g, '')}.xlsx"`);
   res.send(Buffer.from(buf));
 });
+router.get('/loading-template.xlsx', auth.requireInternal, async (req, res) => {
+  res.set('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+  res.set('Content-Disposition', 'attachment; filename="Loading plan template.xlsx"');
+  res.send(Buffer.from(await P.template()));
+});
+// Drag & drop on the plan: [{ container_no, ids: [...] }] in loading order.
+router.post('/shipments/:id/loading/order', auth.requirePerm('shipments_edit'), (req, res) => {
+  const id = Number(req.params.id);
+  require('../locks').assertUnlocked(id);
+  let layout = [];
+  try { layout = JSON.parse(req.body.layout || '[]'); } catch { layout = []; }
+  const err = Array.isArray(layout) ? P.reorder(id, layout) : 'Bad layout';
+  if (req.get('accept')?.includes('json')) return res.status(err ? 400 : 200).json({ ok: !err, error: err });
+  flash(req, err ? 'err' : 'ok', err || 'Loading order saved');
+  res.redirect(`/shipments/${id}/loading`);
+});
+router.post('/shipments/:id/loading/import', auth.requirePerm('shipments_edit'), upload.single('file'), auth.checkCsrf, async (req, res) => {
+  const id = Number(req.params.id);
+  try {
+    require('../locks').assertUnlocked(id);
+    if (!req.file) throw Object.assign(new Error('Choose the Excel file first'), { expose: true });
+    if (!/\.xlsx$/i.test(req.file.originalname)) throw Object.assign(new Error('Upload the loading plan as .xlsx (a PDF packing list goes in Documents as PL)'), { expose: true });
+    const r = await P.importXlsx(id, fs.readFileSync(req.file.path));
+    S.addEvent(id, 'LOADPLAN', `Loading plan uploaded: ${r.lines} line(s), ${r.pallets} pallet(s)`, { userId: req.user.id, customerVisible: false });
+    flash(req, 'ok', `Loading plan uploaded — ${r.lines} line(s) on ${r.pallets} pallet(s)`);
+  } catch (e) {
+    flash(req, 'err', e.expose || e.status === 400 ? e.message : `Could not read the Excel: ${e.message}`);
+  } finally { if (req.file) fs.rmSync(req.file.path, { force: true }); }
+  res.redirect(`/shipments/${id}/loading`);
+});
 router.post('/pallets/:id/move', auth.requirePerm('shipments_edit'), (req, res) => {
   const p = store.db.get('SELECT shipment_id FROM pallets WHERE id = ?', Number(req.params.id));
   if (!p) return res.status(404).end();

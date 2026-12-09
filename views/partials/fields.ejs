@@ -240,15 +240,15 @@
       <b><%= b === '—' ? 'No buyer' : b %></b> <span class="muted small"><%= [...g.invoices].join(', ') || 'no invoice' %> · <%= g.lines %> line<%= g.lines === 1 ? "" : "s" %> · <%= g.pkgs || '—' %> pkgs · <%= g.kg ? `${fmtNum(g.kg, 1)} kg (${fmtNum(g.kg * 2.20462, 1)} lbs)` : '— kg' %> · <%= g.cbm ? `${fmtNum(g.cbm, 3)} cbm (${fmtNum(g.cbm * 35.3147, 1)} ft³)` : '— cbm' %></span></button><% }) %>
   </div><% } %>
   <div class="tablewrap"><table class="t lines item-lines" data-lines="item">
-    <thead><tr><th>Final buyer</th><th>Invoice no.</th><th>PO</th><th>SKU</th><th>UPC</th><th title="Container the pallet is loaded in">Container</th><th title="Pallet no.">Pallet</th><th style="min-width:220px">Description</th><th>HS code</th><th>Qty</th><th>Unit</th><th>Pkgs</th><th>KG</th><th>LBS</th><th>CBM</th><th>FT³</th><th></th></tr></thead>
+    <thead><tr><th>Final buyer</th><th>Invoice no.</th><th>PO</th><th>UPC</th><th>SKU</th><th title="Container the pallet is loaded in">Container</th><th title="Pallet no.">Pallet</th><th style="min-width:220px">Description</th><th>HS code</th><th>Qty</th><th>Unit</th><th>Pkgs</th><th>KG</th><th>LBS</th><th>CBM</th><th>FT³</th><th></th></tr></thead>
     <tbody>
     <% items.forEach((i) => { %>
       <tr data-buyer-row="<%= i.buyer || '—' %>">
         <td><input name="item_buyer" value="<%= i.buyer || '' %>" list="buyer-list" placeholder="Target…" style="min-width:90px"></td>
         <td><input name="item_inv" value="<%= i.invoice_no || '' %>" style="min-width:110px"></td>
         <td><input name="item_po" value="<%= i.po_no || '' %>"></td>
-        <td><input name="item_sku" value="<%= i.sku || '' %>" class="mono" style="width:110px"></td>
         <td><input name="item_upc" value="<%= i.upc || '' %>" class="mono" style="width:120px" inputmode="numeric"></td>
+        <td><input name="item_sku" value="<%= i.sku || '' %>" class="mono" style="width:110px"></td>
         <td><input name="item_ctn" value="<%= i.container_no || '' %>" class="mono" style="width:120px" list="file-ctns"></td>
         <td><input name="item_pallet" value="<%= i.pallet_no || '' %>" class="mono" style="width:60px"></td>
         <td><input name="item_desc" value="<%= i.description || '' %>"></td>
