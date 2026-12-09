@@ -89,3 +89,17 @@ test('blank loading-plan template reads back as its example lines (merged cells 
   assert.deepEqual(lines.map((l) => [l.container_no, l.seq, l.pallet_no, l.upc, l.sku]),
     [['TCNU1234567', 1, 'P1', '012345678905', 'SKU-001'], ['TCNU1234567', 1, 'P1', '012345678912', 'SKU-002'], ['TCNU1234567', 2, 'P2', '012345678929', 'SKU-003']]);
 });
+
+test('the same P/L uploaded twice (or overlapping P/Ls): each line kept once', () => {
+  const { mergeExtractions } = require('../src/extract');
+  const line = (sku, qty, pallet) => ({ sku, upc: `88000${sku}`, description: `Item ${sku}`, quantity: qty, packages: 1, pallet_no: pallet, invoice_no: 'INV-1' });
+  const a = { doc_type: 'PL', ci_invoice_no: 'INV-1', items: [line('1', 10, 'P1'), line('2', 20, 'P1'), line('3', 30, 'P2')] };
+  const sameAgain = { doc_type: 'PL', ci_invoice_no: 'INV-1', items: a.items.map((i) => ({ ...i })) };
+  const overlap = { doc_type: 'PL', ci_invoice_no: 'INV-1', items: [line('3', 30, 'P2'), line('4', 40, 'P3')] };
+  const d = mergeExtractions([a, sameAgain, overlap]);
+  assert.deepEqual(d.items.map((i) => i.sku), ['1', '2', '3', '4']);
+  assert.ok(d.warnings.some((w) => /kept once/.test(w)));
+  // Two genuinely identical lines inside one list stay two.
+  const twice = { doc_type: 'PL', items: [line('9', 5, 'P9'), line('9', 5, 'P9')] };
+  assert.equal(mergeExtractions([twice, { ...twice, items: twice.items.map((i) => ({ ...i })) }]).items.length, 2);
+});

@@ -561,7 +561,12 @@ router.post('/shipments/:id/documents', auth.requirePerm('shipments_edit'), uplo
   // P/L, C/I or a combined C/I + P/L: read the cargo lines and add them to the file (same invoice replaced).
   const readLines = ['PL', 'CI', 'CIPL'].includes(req.body.doc_type);
   const parts = [];
+  // The very same file already on this file (same size and bytes): not stored again.
+  const same = (f) => store.db.all('SELECT stored_path FROM documents WHERE shipment_id = ? AND size = ?', id, f.buffer.length)
+    .some((d) => d.stored_path && fs.existsSync(d.stored_path) && fs.readFileSync(d.stored_path).equals(f.buffer));
+  let skipped = 0;
   for (const f of files) {
+    if (same(f)) { skipped++; if (f.path) fs.rmSync(f.path, { force: true }); continue; }
     let stored = f.path;
     if (readLines) {
       const got = await require('../extract/index').extractFile({ buffer: f.buffer, filename: f.filename, mime: f.mime, docTypeHint: req.body.doc_type === 'CIPL' ? 'AUTO' : req.body.doc_type }).catch(() => []);
@@ -588,7 +593,7 @@ router.post('/shipments/:id/documents', auth.requirePerm('shipments_edit'), uplo
       added = ` · ${items.length} P/L line(s) added${invs.length ? ` (${invs.join(', ')})` : ''}`;
     }
   }
-  flash(req, 'ok', `${files.length} file(s) uploaded${added}`);
+  flash(req, 'ok', `${files.length - skipped} file(s) uploaded${skipped ? ` · ${skipped} already on the file (not stored again)` : ''}${added}`);
   res.redirect(`/shipments/${id}#docs`);
 });
 
