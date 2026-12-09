@@ -13,7 +13,7 @@
     <ul class="small" style="margin:6px 0">
       <li><b>On screen:</b> drag a pallet box in the container strip to its place (or onto another container). ↑ ↓ next to each pallet do the same one step at a time.</li>
       <li><b>In Excel:</b> <a href="/shipments/<%= s.id %>/loading.xlsx">download this plan</a> (or a <a href="/loading-template.xlsx">blank template</a> with instructions), change Container / Load order / Pallet, then upload it here.</li></ul>
-    <form method="post" action="/shipments/<%= s.id %>/loading/import?_csrf=<%= csrf %>" enctype="multipart/form-data" class="actions">
+    <form method="post" action="/shipments/<%= s.id %>/loading/import?_csrf=<%= csrf %>" enctype="multipart/form-data" class="actions" data-pl-check="/shipments/<%= s.id %>/pl-check?_csrf=<%= csrf %>" data-pl-kind="loadplan">
       <input type="file" name="file" accept=".xlsx" required aria-label="Loading plan Excel">
       <button class="btn small" data-confirm="Upload this loading plan? The file's P/L lines are replaced by the sheet (buyer, invoice no., HS code and price are kept for the same UPC / SKU).">⬆ Upload Excel</button></form></details><% } %>
   <p class="lp-none muted small" data-lp-none hidden>No UPC / SKU / product matches.</p>

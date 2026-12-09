@@ -91,4 +91,21 @@ router.get('/track.xlsx', auth.requireLogin, async (req, res) => {
   res.type('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet').send(Buffer.from(await wb.xlsx.writeBuffer()));
 });
 
+/** Containers / TEU / LCL / air by month or quarter. Customers: their own; staff: every customer (or one). */
+router.get(['/portal/volume', '/reports/volume'], auth.requireLogin, async (req, res) => {
+  const V = require('../volume');
+  const staff = ['admin', 'staff'].includes(req.user.role);
+  if (!staff && req.user.role !== 'customer') return res.status(403).render('error', { title: 'Not allowed', message: 'Volume reports are for customers and staff.' });
+  const cid = staff ? Number(req.query.customer) || null : null;
+  const r = V.report(req.user, { year: req.query.year, by: req.query.by, customerId: cid });
+  if (req.query.format === 'xlsx') {
+    const who = staff ? (cid && r.rows[0] ? r.rows[0].name : 'All customers') : (r.rows[0]?.name || 'Volume');
+    res.set('Content-Disposition', `attachment; filename="Volume_${who.replace(/[^\w.-]+/g, '_').slice(0, 40)}_${r.year}_${r.by}.xlsx"`);
+    return res.type('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet').send(await V.toXlsx(r));
+  }
+  const customers = staff ? require('../db').db.all(`SELECT DISTINCT c.id, c.name FROM companies c JOIN shipments s ON s.customer_id = c.id
+    WHERE s.mode IN ('FCL', 'LCL', 'AIR') ORDER BY c.name COLLATE NOCASE`) : [];
+  res.render('reports/volume', { title: staff ? 'Container volume' : 'Your container volume', r, cid, customers });
+});
+
 module.exports = router;

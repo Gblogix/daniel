@@ -226,6 +226,43 @@ router.post('/shipments/:id/loading/order', auth.requirePerm('shipments_edit'), 
   flash(req, err ? 'err' : 'ok', err || 'Loading order saved');
   res.redirect(`/shipments/${id}/loading`);
 });
+// Asked by the page before a P/L / loading plan is imported: containers and pallet count against the B/L.
+// Answers { warnings: [...] }; staff confirm once and the real upload follows. Nothing is stored here.
+router.post('/shipments/:id/pl-check', auth.requirePerm('shipments_edit'), upload.array('files', 20), auth.checkCsrf, async (req, res) => {
+  const id = Number(req.params.id);
+  const C = require('../plCheck');
+  try {
+    const s = S.find(id, null);
+    if (!s) return res.status(404).json({ warnings: [] });
+    const bl = C.blOf(s);
+    if (!bl.containers.length && !bl.pallets) return res.json({ warnings: [] });
+    let pl;
+    if (req.body.kind === 'loadplan') {
+      const f = (req.files || [])[0];
+      if (!f || !/\.xlsx$/i.test(f.originalname)) return res.json({ warnings: [] });
+      pl = { lines: await P.readXlsx(fs.readFileSync(f.path)) };
+    } else {
+      if (!['PL', 'CI', 'CIPL'].includes(req.body.doc_type)) return res.json({ warnings: [] });
+      const { files } = await expandMailFiles((req.files || []).map((f) => ({ buffer: fs.readFileSync(f.path), filename: f.originalname, mime: f.mimetype, path: f.path })));
+      const X = require('../extract/index');
+      const parts = [];
+      for (const f of files) {
+        parts.push(...(await X.extractFile({ buffer: f.buffer, filename: f.filename, mime: f.mime, docTypeHint: req.body.doc_type === 'CIPL' ? 'AUTO' : req.body.doc_type }).catch(() => []))
+          .map((p) => ({ ...p, doc_type: p.doc_type === 'OTHER' ? req.body.doc_type : p.doc_type })));
+      }
+      const { items } = X.mergeExtractions(parts);
+      if (!items.length) return res.json({ warnings: [] });
+      // As the file will be after the upload: the new lines merged into the ones already there.
+      const lines = S.mergeItems(s.items || [], items);
+      const ctns = parts.flatMap((p) => (p.containers || []).map((c) => c.container_no));
+      const count = C.plPallets(lines) ?? C.plPallets([], parts);
+      pl = { lines, containers: ctns, pallets: count };
+    }
+    res.json({ warnings: C.compare(bl, pl) });
+  } catch (e) {
+    res.json({ warnings: [] }); // a check that cannot read the file never blocks the upload itself
+  } finally { for (const f of req.files || []) fs.rmSync(f.path, { force: true }); }
+});
 router.post('/shipments/:id/loading/import', auth.requirePerm('shipments_edit'), upload.single('file'), auth.checkCsrf, async (req, res) => {
   const id = Number(req.params.id);
   try {

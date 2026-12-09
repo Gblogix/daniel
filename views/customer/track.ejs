@@ -10,7 +10,7 @@
 <% const P = portal; const RAMP = ['#dbe7fb', '#b3cdf6', '#7fa9ee', '#4f86e3', '#2563d4', '#1b3f8f']; const link = (o) => '?' + new URLSearchParams({ m: P.m, wk: P.wk, ...o }).toString(); %>
 <div class="seg portal-tabs" role="tablist">
   <a class="<%= tab !== 'invoice' && !P.m ? 'on' : '' %>" href="?">All shipments</a><a class="<%= tab !== 'invoice' && P.m === 'ocean' ? 'on' : '' %>" href="?m=ocean">🚢 Ocean</a><a class="<%= tab !== 'invoice' && P.m === 'air' ? 'on' : '' %>" href="?m=air">✈ Air</a>
-  <% if (user.role === 'customer') { %><a class="<%= tab === 'invoice' ? 'on' : '' %>" href="?tab=invoice">💲 Invoices</a><% } %>
+  <% if (user.role === 'customer') { %><a class="<%= tab === 'invoice' ? 'on' : '' %>" href="?tab=invoice">💲 Invoices</a><a href="/portal/volume">📊 Volume</a><% } %>
 </div>
 <% if (tab === 'invoice') { %>
   <div class="card"><h2>Invoices</h2>

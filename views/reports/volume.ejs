@@ -1,0 +1,45 @@
+<%- include('../partials/head') %>
+<% const staff = user.role !== 'customer'; const qs = (o) => new URLSearchParams({ year: r.year, by: r.by, ...(cid ? { customer: cid } : {}), ...o }).toString();
+   const num = (v) => (v ? (Number.isInteger(v) ? v : v.toFixed(2)) : ''); %>
+<div class="pagehead"><h1><%= staff ? 'Container volume by customer' : 'Your container volume' %></h1>
+  <div class="actions"><a class="btn secondary" href="?<%= qs({ format: 'xlsx' }) %>">⬇ Excel</a><button class="btn secondary" onclick="window.print()">🖨 Print</button></div></div>
+<p class="muted small" style="margin-top:-8px">Counted in the month the shipment arrived (ATA, else ETA). FCL: containers by size and TEU (20' = 1, 40' = 2, 45' = 2.25). LCL and air: number of shipments.</p>
+<form class="filters" method="get">
+  <div class="seg"><a class="<%= r.by === 'month' ? 'on' : '' %>" href="?<%= qs({ by: 'month' }) %>">Monthly</a><a class="<%= r.by === 'quarter' ? 'on' : '' %>" href="?<%= qs({ by: 'quarter' }) %>">Quarterly</a></div>
+  <div class="seg"><a href="?<%= qs({ year: r.year - 1 }) %>">◀</a><a class="on"><%= r.year %></a><a href="?<%= qs({ year: r.year + 1 }) %>">▶</a></div>
+  <% if (staff) { %><input type="hidden" name="year" value="<%= r.year %>"><input type="hidden" name="by" value="<%= r.by %>">
+  <select name="customer" onchange="this.form.submit()" aria-label="Customer"><option value="">All customers</option>
+    <% customers.forEach((c) => { %><option value="<%= c.id %>" <%= Number(cid) === c.id ? 'selected' : '' %>><%= c.name %></option><% }) %></select><% } %>
+</form>
+<div class="grid g4 vol-kpi" style="margin:10px 0">
+  <div class="card"><div class="muted small">Containers (FCL)</div><b class="big"><%= r.total.sum.ctns %></b><div class="small muted"><%= r.sizes.map((s) => `${s.label} ${r.total.sum[s.key]}`).join(' · ') %></div></div>
+  <div class="card"><div class="muted small">TEU</div><b class="big"><%= num(r.total.sum.teu) || 0 %></b></div>
+  <div class="card"><div class="muted small">LCL shipments</div><b class="big"><%= r.total.sum.lcl %></b></div>
+  <div class="card"><div class="muted small">Air shipments</div><b class="big"><%= r.total.sum.air %></b></div>
+</div>
+<% const block = (title, pick, fmt) => { %>
+<h2 style="margin:16px 0 6px"><%= title %></h2>
+<div class="tablewrap"><table class="t vol">
+  <thead><tr><% if (staff) { %><th>Customer</th><% } %><% r.labels.forEach((l) => { %><th class="right"><%= l %></th><% }) %><th class="right">Total</th></tr></thead>
+  <% if (!r.rows.length) { %><tr><td colspan="<%= r.labels.length + 2 %>" class="muted">No shipments in <%= r.year %>.</td></tr><% } %>
+  <% (staff ? r.rows : []).forEach((row) => { %><tr><td><a href="?<%= qs({ customer: row.id }) %>"><%= row.name %></a></td><% row.cells.forEach((c) => { %><td class="right"><%- fmt(pick(c)) %></td><% }) %><td class="right"><b><%- fmt(pick(row.sum)) %></b></td></tr><% }) %>
+  <% if (r.rows.length && (!staff || r.rows.length > 1)) { %><tr class="vol-total"><% if (staff) { %><td><b>Total</b></td><% } %><% r.total.cells.forEach((c) => { %><td class="right"><b><%- fmt(pick(c)) %></b></td><% }) %><td class="right"><b><%- fmt(pick(r.total.sum)) %></b></td></tr><% } %>
+</table></div>
+<% }; %>
+<% block('Containers (FCL)', (c) => c.ctns, num); %>
+<% block('TEU', (c) => c.teu, num); %>
+<% if (!staff || r.rows.length <= 1) { %>
+<h2 style="margin:16px 0 6px">By size and mode</h2>
+<div class="tablewrap"><table class="t vol">
+  <thead><tr><th></th><% r.labels.forEach((l) => { %><th class="right"><%= l %></th><% }) %><th class="right">Total</th></tr></thead>
+  <% [...r.sizes.map((s) => [s.key, `${s.label} containers`]), ['other', 'Other size'], ['lcl', 'LCL shipments'], ['air', 'Air shipments']].forEach(([k, l]) => { if (k === 'other' && !r.total.sum.other) return; %>
+  <tr><td><%= l %></td><% r.total.cells.forEach((c) => { %><td class="right"><%= c[k] || '' %></td><% }) %><td class="right"><b><%= r.total.sum[k] || '' %></b></td></tr><% }) %>
+</table></div>
+<% } else { %>
+<h2 style="margin:16px 0 6px">LCL / Air shipments</h2>
+<div class="tablewrap"><table class="t vol">
+  <thead><tr><th>Customer</th><% r.labels.forEach((l) => { %><th class="right"><%= l %></th><% }) %><th class="right">Total</th></tr></thead>
+  <% r.rows.filter((row) => row.sum.lcl || row.sum.air).forEach((row) => { %><tr><td><a href="?<%= qs({ customer: row.id }) %>"><%= row.name %></a></td><% row.cells.forEach((c) => { %><td class="right"><%= [c.lcl ? `${c.lcl} LCL` : '', c.air ? `${c.air} air` : ''].filter(Boolean).join(' · ') %></td><% }) %><td class="right"><b><%= [row.sum.lcl ? `${row.sum.lcl} LCL` : '', row.sum.air ? `${row.sum.air} air` : ''].filter(Boolean).join(' · ') %></b></td></tr><% }) %>
+</table></div>
+<% } %>
+<%- include('../partials/foot') %>

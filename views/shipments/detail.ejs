@@ -84,7 +84,7 @@
 
 <%# Loading plan on the file itself (the same view the customer and the agent see), folded open / shut with one click. %>
 <% if (!S.isMisc(s) && locals.loadPlan) { const lp = loadPlan; const np = lp.containers.reduce((a, c) => a + c.pallets.length, 0); %>
-<details class="card lp-card" id="loading-plan" <%= lp.any ? 'open' : '' %>>
+<details class="card lp-card" id="loading-plan" data-show-on-tab="<%= s.mode === 'AIR' ? 'items' : 'ctns' %>" <%= lp.any ? 'open' : '' %>>
   <summary><h2 style="display:inline">📦 Loading plan</h2>
     <span class="muted small"> — <%= lp.any ? `${lp.containers.length} container${lp.containers.length === 1 ? '' : 's'} · ${np} pallet${np === 1 ? '' : 's'} · what is on each pallet, door side first out` : 'no pallet / container details yet' %></span></summary>
   <% if (lp.any) { %><div style="margin-top:10px"><%- include('../partials/loading-plan', { s, plan: lp, editable: can('shipments_edit') && !locked, compact: true }) %></div>
@@ -292,7 +292,7 @@
           </tr>
         <% }) %>
       </table></form><% } %>
-<% if (can('shipments_edit')) { %>      <form method="post" action="/shipments/<%= s.id %>/documents?_csrf=<%= csrf %>" enctype="multipart/form-data" style="margin-top:12px" class="dropzone" data-drop>
+<% if (can('shipments_edit')) { %>      <form method="post" action="/shipments/<%= s.id %>/documents?_csrf=<%= csrf %>" enctype="multipart/form-data" style="margin-top:12px" class="dropzone" data-drop data-pl-check="/shipments/<%= s.id %>/pl-check?_csrf=<%= csrf %>">
         <div class="grid g2" style="gap:8px">
           <select name="doc_type"><% [...(s.mode === 'AIR' ? ['AWB'] : ['MBL', 'HBL', 'ISF']), 'PL', 'CI', 'AN', 'DO', 'ATME', 'OTHER'].forEach((t) => { %><option value="<%= t %>"><%= { PL: 'PL (lines added to P/L table)', CI: 'CI (lines added if no P/L)' }[t] || t %></option><% }) %><option value="CIPL">C/I + P/L in one file (lines added)</option><option value="VINV">Vendor / CFS invoice → accounting (auto-read)</option></select>
           <label class="check"><input type="checkbox" name="customer_visible" value="1"> Visible to customer</label>

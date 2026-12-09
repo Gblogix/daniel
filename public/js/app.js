@@ -843,6 +843,8 @@ document.querySelectorAll('.fileform').forEach((wrap) => {
       if (!tabs.some((t) => t.dataset.tab === name && !t.hidden)) name = 'main'; // e.g. Containers after switching to air
       tabs.forEach((t) => { const on = t.dataset.tab === name; t.classList.toggle('on', on); t.setAttribute('aria-selected', String(on)); });
       panes.forEach((p) => { p.hidden = p.dataset.pane !== name; });
+      // Cards outside the form that belong to one tab (the loading plan sits under Containers).
+      document.querySelectorAll('[data-show-on-tab]').forEach((el) => { el.hidden = !el.dataset.showOnTab.split(' ').includes(name); });
       try { sessionStorage.setItem(key, name); } catch (err) { /* storage blocked */ }
     };
     tabs.forEach((t) => t.addEventListener('click', (e) => { e.preventDefault(); show(t.dataset.tab); }));
@@ -854,13 +856,13 @@ document.querySelectorAll('.fileform').forEach((wrap) => {
     form?.addEventListener('invalid', (e) => { const p = e.target.closest?.('.ff-pane'); if (p && p.hidden) show(p.dataset.pane); }, true);
     // Links to a section (Next actions "Open file", #ctns, #pod…) open its tab and point at the box to fill.
     const SPOT = { pic: ['main', 'owner_id'], routing: ['main', 'mbl_no'], cargo: ['main', 'packages'], pickup: ['clear', 'pickup_appt'],
-      delivery: ['clear', 'delivery_date'], pod: ['clear', 'pod_received'], ctns: ['ctns'], items: ['items'], notes: ['notes', 'notes'], main: ['main'], clear: ['clear'] };
+      delivery: ['clear', 'delivery_date'], pod: ['clear', 'pod_received'], ctns: ['ctns'], 'loading-plan': ['ctns'], items: ['items'], notes: ['notes', 'notes'], main: ['main'], clear: ['clear'] };
     const goTo = (h) => {
       const spot = SPOT[h];
       if (!spot) return false;
       show(spot[0]);
       const el = spot[1] && (wrap.querySelector(`#f_${spot[1]}_q`) || wrap.querySelector(`[name="${spot[1]}"]:not([type=hidden])`));
-      const target = el?.closest('.field, .check') || wrap;
+      const target = (h === 'loading-plan' && document.getElementById('loading-plan')) || el?.closest('.field, .check') || wrap;
       target.scrollIntoView({ block: 'center' });
       if (el) {
         try { el.focus({ preventScroll: true }); } catch (err) { /* ignore */ }
@@ -1135,5 +1137,36 @@ document.querySelectorAll('[data-loadplan]').forEach((root) => {
       } catch (err) { window.alert('Could not save the new order — check the connection'); }
       location.reload();
     });
+  });
+});
+
+// P/L / loading-plan upload: the server compares its containers and pallet count with the B/L first.
+// A mismatch is shown once; OK imports anyway, Cancel stops.
+document.querySelectorAll('form[data-pl-check]').forEach((form) => {
+  form.addEventListener('submit', async (e) => {
+    if (form.dataset.plOk) return;
+    const kind = form.dataset.plKind || '';
+    const type = form.querySelector('select[name=doc_type]')?.value;
+    if (!kind && !['PL', 'CI', 'CIPL'].includes(type)) return;
+    const input = form.querySelector('input[type=file]');
+    if (!input || !input.files.length) return;
+    e.preventDefault();
+    const btn = form.querySelector('button');
+    const label = btn?.textContent;
+    if (btn) { btn.disabled = true; btn.textContent = 'Checking against the B/L…'; }
+    let warnings = [];
+    try {
+      const fd = new FormData();
+      [...input.files].forEach((f) => fd.append('files', f));
+      if (type) fd.append('doc_type', type);
+      if (kind) fd.append('kind', kind);
+      const r = await fetch(form.dataset.plCheck, { method: 'POST', body: fd, credentials: 'same-origin' });
+      if (r.ok) warnings = (await r.json()).warnings || [];
+    } catch { warnings = []; }
+    if (btn) { btn.disabled = false; btn.textContent = label; }
+    if (warnings.length && !window.confirm(`⚠ Check before importing:\n\n• ${warnings.join('\n• ')}\n\nImport anyway?`)) return;
+    form.dataset.plOk = '1';
+    form.classList.add('busy');
+    form.submit();
   });
 });

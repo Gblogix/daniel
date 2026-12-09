@@ -18,6 +18,7 @@
       <a href="/app">☰ Workspace</a>
     <% } else if (user.role === 'customer') { %>
       <a class="<%= on('/track') %>" href="/track">My shipments</a>
+      <a class="<%= on('/portal/volume') %>" href="/portal/volume">Volume report</a>
     <% } else if (user.role === 'agent') { %>
       <a class="<%= on('/portal') %>" href="/portal">Upload documents</a>
       <a class="<%= on('/shipments') %>" href="/shipments">My shipments</a>

@@ -27,6 +27,7 @@ const MENU = [
       { id: 'containers', label: 'My containers (12 stages)', href: '/containers' },
       { id: 'track-delivered', label: 'Delivered cards', href: '/track?filter=delivered' },
       { id: 'lfd', label: 'Arrivals / LFD watch', href: '/dashboard#lfd' },
+      { id: 'volume', label: 'Container volume by customer (month / quarter)', href: '/reports/volume' },
     ] },
   ] },
   { key: 'documents', label: 'Documents', icon: '📄', cols: [
@@ -134,6 +135,9 @@ const RAIL = [
       { label: 'Business dashboard', href: '/dashboard#management' },
       { label: 'Lost customers', href: '/insights/lost' },
       { label: 'Negative profit files', href: '/insights/negative' },
+    ] },
+    { head: 'Operations', items: [
+      { label: 'Container volume by customer', href: '/reports/volume' },
     ] },
     { head: 'Accounting', items: [
       { label: 'P&L by file', href: '/billing/profit' },

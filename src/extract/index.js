@@ -177,6 +177,15 @@ function mergeExtractions(docs) {
     if (c?.scac && !draft.scac && draft.mode !== 'AIR') draft.scac = c.scac;
   }
   for (const d of docs) for (const w of d.warnings || []) if (!draft.warnings.includes(w)) draft.warnings.push(w);
+  // B/L and P/L in the same batch: containers and pallet count should agree.
+  if (docs.some((d) => ['MBL', 'HBL'].includes(d.doc_type)) && draft.items.length) {
+    const C = require('../plCheck');
+    const blDocs = docs.filter((d) => ['MBL', 'HBL'].includes(d.doc_type));
+    const plParts = docs.filter((d) => ['PL', 'CI'].includes(d.doc_type));
+    const bl = { containers: blDocs.flatMap((d) => (d.containers || []).map((c) => c.container_no)), pallets: C.blPallets(draft) };
+    const pl = { lines: draft.items, containers: plParts.flatMap((d) => (d.containers || []).map((c) => c.container_no)), pallets: C.plPallets(draft.items) ?? C.plPallets([], plParts) };
+    for (const w of C.compare(bl, pl)) if (!draft.warnings.includes(w)) draft.warnings.push(w);
+  }
   // Heads-up: an invoice the B/L names with no C/I or P/L uploaded for it.
   draft.invoice_refs = [...new Set(docs.flatMap((d) => d.invoice_refs || []))];
   const haveInv = new Set(docs.filter((d) => ['CI', 'PL'].includes(d.doc_type)).map((d) => String(d.ci_invoice_no || '').toUpperCase()).filter(Boolean));

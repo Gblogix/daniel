@@ -966,3 +966,6 @@ input.del-box { accent-color: #dc2626; }
 .lp-order a { font-size: 12.5px; }
 .lp-card > summary { cursor: pointer; list-style: revert; }
 .lp-card > summary h2 { margin: 0; }
+.vol-kpi .big { font-size: 1.6rem; display: block; margin: 2px 0; }
+.t.vol td, .t.vol th { white-space: nowrap; }
+.t.vol .vol-total td { border-top: 2px solid var(--line, #ccc); }
