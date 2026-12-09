@@ -616,11 +616,9 @@ function guessCustomer(s, db = store.db) {
  * Cargo lines after adding a P/L: lines of the invoices in `incoming` are replaced, other invoices' lines are kept
  * (a second P/L uploaded later does not wipe the first). Without invoice numbers the new list replaces the old one.
  */
+/** Lines on the file + lines of a new document: same goods combined, a re-issued P/L replaces (see cargoLines). */
 function mergeItems(existing, incoming) {
-  if (!incoming.length) return existing;
-  const inv = new Set(incoming.map((i) => String(i.invoice_no || '').toUpperCase()).filter(Boolean));
-  if (!inv.size) return incoming;
-  return [...existing.filter((i) => i.invoice_no && !inv.has(String(i.invoice_no).toUpperCase())), ...incoming];
+  return require('./cargoLines').mergeIntoFile(existing, incoming);
 }
 
 function setClosed(id, closed, { db = store.db, userId = null } = {}) {

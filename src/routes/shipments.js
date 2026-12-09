@@ -590,7 +590,9 @@ router.post('/shipments/:id/documents', auth.requirePerm('shipments_edit'), uplo
       S.saveLines(id, { item_buyer: col('buyer'), item_inv: col('invoice_no'), item_po: col('po_no'), item_desc: col('description'), item_hs: col('hs_code'),
         item_qty: col('quantity'), item_unit: col('unit'), item_pkgs: col('packages'), item_kg: col('weight_kg'), item_cbm: col('cbm'), item_price: col('unit_price'), item_amount: col('amount'), item_upc: col('upc'), item_sku: col('sku'), item_pallet: col('pallet_no'), item_ctn: col('container_no') });
       const invs = [...new Set(items.map((i) => i.invoice_no).filter(Boolean))];
-      added = ` · ${items.length} P/L line(s) added${invs.length ? ` (${invs.join(', ')})` : ''}`;
+      const joined = items.filter((n) => cur.some((o) => require('../cargoLines').sameLine(n, o))).length;
+      added = joined ? ` · P/L: ${joined} line(s) combined with the lines already on the file${items.length > joined ? `, ${items.length - joined} added` : ''}${invs.length ? ` (${invs.join(', ')})` : ''}`
+        : ` · ${items.length} P/L line(s) added${invs.length ? ` (${invs.join(', ')})` : ''}`;
     }
   }
   flash(req, 'ok', `${files.length - skipped} file(s) uploaded${skipped ? ` · ${skipped} already on the file (not stored again)` : ''}${added}`);

@@ -98,8 +98,30 @@ test('the same P/L uploaded twice (or overlapping P/Ls): each line kept once', (
   const overlap = { doc_type: 'PL', ci_invoice_no: 'INV-1', items: [line('3', 30, 'P2'), line('4', 40, 'P3')] };
   const d = mergeExtractions([a, sameAgain, overlap]);
   assert.deepEqual(d.items.map((i) => i.sku), ['1', '2', '3', '4']);
-  assert.ok(d.warnings.some((w) => /kept once/.test(w)));
+  assert.ok(d.warnings.some((w) => /combined into one/.test(w)));
   // Two genuinely identical lines inside one list stay two.
   const twice = { doc_type: 'PL', items: [line('9', 5, 'P9'), line('9', 5, 'P9')] };
   assert.equal(mergeExtractions([twice, { ...twice, items: twice.items.map((i) => ({ ...i })) }]).items.length, 2);
+});
+
+test('complementary documents: Excel has UPC / pallet, PDF has HS code / price — one complete line', () => {
+  const { mergeExtractions } = require('../src/extract');
+  const { mergeItems } = require('../src/shipments');
+  const excel = { doc_type: 'PL', items: [
+    { upc: '880001234567', sku: 'SB-1318', description: 'Collagen Cream 55g', quantity: 1680, packages: 56, pallet_no: 'P1', container_no: 'TCNU7654321' },
+    { upc: '880001234574', sku: 'SB-1447', description: 'Smoothing Toner 300ml', quantity: 210, packages: 7, pallet_no: 'P1', container_no: 'TCNU7654321' }] };
+  const pdf = { doc_type: 'PL', items: [
+    { sku: 'SB-1318', description: 'COLLAGEN CREAM 55G', quantity: 1680, hs_code: '3304.99', weight_kg: 242.8, unit_price: 2.5 },
+    { sku: 'SB-1447', description: 'SMOOTHING TONER 300ML', quantity: 210, hs_code: '3304.99', weight_kg: 82.5 }] };
+  const d = mergeExtractions([excel, pdf]);
+  assert.equal(d.items.length, 2);
+  assert.deepEqual([d.items[0].upc, d.items[0].pallet_no, d.items[0].hs_code, d.items[0].weight_kg, d.items[0].unit_price], ['880001234567', 'P1', '3304.99', 242.8, 2.5]);
+  // Uploaded one after the other on the file: the second keeps what only the first had.
+  const later = mergeItems(excel.items.map((i) => ({ ...i })), pdf.items.map((i) => ({ ...i })));
+  assert.equal(later.length, 2);
+  assert.deepEqual([later[1].upc, later[1].pallet_no, later[1].hs_code], ['880001234574', 'P1', '3304.99']);
+  // Same SKU on two pallets with different quantities stays two lines.
+  const split = mergeExtractions([{ doc_type: 'PL', items: [{ sku: 'X', description: 'Item X', quantity: 100, pallet_no: 'P1' }, { sku: 'X', description: 'Item X', quantity: 50, pallet_no: 'P2' }] },
+    { doc_type: 'PL', items: [{ sku: 'X', description: 'Item X', quantity: 100, hs_code: '1' }, { sku: 'X', description: 'Item X', quantity: 50, hs_code: '1' }] }]);
+  assert.deepEqual(split.items.map((i) => [i.pallet_no, i.quantity, i.hs_code]), [['P1', 100, '1'], ['P2', 50, '1']]);
 });

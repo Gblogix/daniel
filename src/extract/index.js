@@ -141,25 +141,17 @@ function mergeExtractions(docs) {
   const itemDocs = plDocs.length
     ? [...plDocs, ...ciDocs.filter((d) => invOf(d) && !plInvoices.has(invOf(d)))]
     : docs.filter((d) => d.items?.length).sort((a, b) => rank('items', a.doc_type) - rank('items', b.doc_type)).slice(0, 1);
-  // The same P/L sent twice (or as Excel and PDF, or two lists that overlap): a line is kept as many times as the
-  // document holding it most often has it — never added up across documents.
-  const lineKey = (i) => ['invoice_no', 'po_no', 'upc', 'sku', 'description', 'quantity', 'packages', 'weight_kg', 'pallet_no', 'container_no']
-    .map((k) => String(i[k] ?? '').trim().toUpperCase().replace(/\s+/g, ' ')).join('|');
-  const keep = new Map(); // key → { line, max }
-  for (const d of itemDocs) {
-    const counts = new Map();
-    for (const i of d.items) { const k = lineKey(i); counts.set(k, (counts.get(k) || 0) + 1); if (!keep.has(k)) keep.set(k, { lines: [], max: 0 }); keep.get(k).lines.push(i); }
-    for (const [k, n] of counts) keep.get(k).max = Math.max(keep.get(k).max, n);
-  }
-  draft.items = [...keep.values()].flatMap((g) => g.lines.slice(0, g.max).map((i) => ({ ...i })));
-  const dropped = itemDocs.reduce((a, d) => a + d.items.length, 0) - draft.items.length;
-  if (dropped) draft.warnings.push(`${dropped} P/L line(s) appeared in more than one document — kept once`);
-  const key = (i) => `${(i.invoice_no || '').toUpperCase()}|${(i.po_no || '').toUpperCase()}|${(i.description || '').toUpperCase().replace(/\s+/g, ' ')}`;
+  // Several lists of the same goods (the same P/L twice, Excel + PDF, overlapping lists): the same line is combined
+  // into one, each document filling the other's blanks (UPC / pallet from the Excel, HS code / price from the PDF…).
+  const CL = require('../cargoLines');
+  const { lines, joined } = CL.combine(itemDocs.map((d) => d.items));
+  draft.items = lines;
+  if (joined) draft.warnings.push(`${joined} P/L line(s) were in more than one document — combined into one`);
+  // C/I lines of invoices that already have a P/L: their price / HS code / buyer fill the matching P/L line.
   const ciItems = ciDocs.filter((d) => !itemDocs.includes(d)).flatMap((d) => d.items);
   for (const it of draft.items) {
-    const ci = ciItems.find((c) => key(c) === key(it)) || ciItems.find((c) => key({ ...c, invoice_no: '' }) === key({ ...it, invoice_no: '' }));
-    if (!ci) continue;
-    for (const k of ['unit_price', 'amount', 'hs_code', 'quantity', 'unit', 'buyer']) if (it[k] == null && ci[k] != null) it[k] = ci[k];
+    const ci = ciItems.find((c) => CL.sameLine(c, it));
+    if (ci) CL.fill(it, ci);
   }
   // HBL on the AWB side
   if (!draft.mbl_no && draft.mawb_no) draft.mbl_no = draft.mawb_no;
