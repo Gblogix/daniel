@@ -37,8 +37,21 @@ function createApp() {
     const r = await require('./tracking').handleTerminal49Webhook(req.body, req.get('X-T49-Webhook-Signature'));
     res.status(r.status).end();
   });
-  app.use(express.urlencoded({ extended: true, limit: '2mb' }));
-  app.use(express.json({ limit: '2mb' }));
+  // Screen helpers first, so even a request refused below (e.g. too large) can show the error page.
+  app.use((req, res, next) => {
+    Object.assign(res.locals, {
+      S, config, path: req.path, v: ASSET_VERSION, RELEASE: require('./release').RELEASE, csrf: '', user: null, flash: null,
+      PORTAL_HIDE: require('./portal').HIDE_OPTIONS, SUGGEST_FIELDS: '',
+      fmtNum: (v, d = 0) => (v == null || v === '' ? '' : Number(v).toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d })),
+      fmtDate: (v) => (v ? String(v).slice(0, 10) : ''),
+      fmtDateTime: (v) => (v ? String(v).replace('T', ' ').slice(0, 16) : ''),
+      can: () => false, isInternal: false, canAccounting: false, ROLES: auth.ROLES,
+    });
+    next();
+  });
+  // A file form with a long P/L (hundreds of lines × 16 boxes) sends many fields: allow plenty.
+  app.use(express.urlencoded({ extended: true, limit: '20mb', parameterLimit: 200000 }));
+  app.use(express.json({ limit: '20mb' }));
   app.use(session({
     store: new auth.SqliteStore(),
     secret: config.sessionSecret,
@@ -111,7 +124,9 @@ function createApp() {
       return res.redirect(req.get('referer') || '/');
     }
     console.error(err);
-    res.status(err.status || 500).render('error', { title: 'Error', message: err.expose ? err.message : 'Something went wrong. Please try again.' });
+    const msg = err.type === 'entity.too.large' || err.type === 'parameters.too.many' ? 'This form is too large to save in one go — split the P/L lines over two saves, or upload it as Excel.'
+      : err.expose ? err.message : 'Something went wrong. Please try again.';
+    res.status(err.status || 500).render('error', { title: 'Error', message: msg });
   });
   return app;
 }
