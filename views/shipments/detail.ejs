@@ -82,6 +82,16 @@
   <% if (locked) { %><p class="muted small">🔒 Locked — view only<%= isAdmin ? '. Unlock at the top of the page to make a change.' : '. Ask an admin to unlock it.' %></p><% } else if (can('shipments_edit')) { %><div class="actions save-bar"><button class="btn">Save changes</button><span class="muted small">Ctrl+S</span></div><% } else { %><p class="muted small">View only — you do not have the "Create / edit shipments" permission.</p><% } %>
 </form>
 
+<%# Loading plan on the file itself (the same view the customer and the agent see), folded open / shut with one click. %>
+<% if (!S.isMisc(s) && locals.loadPlan) { const lp = loadPlan; const np = lp.containers.reduce((a, c) => a + c.pallets.length, 0); %>
+<details class="card lp-card" id="loading-plan" <%= lp.any ? 'open' : '' %>>
+  <summary><h2 style="display:inline">📦 Loading plan</h2>
+    <span class="muted small"> — <%= lp.any ? `${lp.containers.length} container${lp.containers.length === 1 ? '' : 's'} · ${np} pallet${np === 1 ? '' : 's'} · what is on each pallet, door side first out` : 'no pallet / container details yet' %></span></summary>
+  <% if (lp.any) { %><div style="margin-top:10px"><%- include('../partials/loading-plan', { s, plan: lp, editable: can('shipments_edit') && !locked, compact: true }) %></div>
+  <% } else { %><p class="muted small" style="margin:8px 0 0">Comes from the packing list: upload the P/L (Excel or PDF) with Container, Pallet no., UPC and SKU columns, type them in the <b>P/L</b> tab, or upload a loading-plan Excel
+    (<a href="/loading-template.xlsx">blank template</a>) on the <a href="/shipments/<%= s.id %>/loading" target="_self">Loading plan page</a>.</p><% } %>
+</details><% } %>
+
 <div class="grid file-below" style="grid-template-columns: minmax(0, 2fr) minmax(300px, 1fr); align-items: start">
   <div>
 <div class="card next-actions <%= nextActions.length ? '' : 'clear' %>">

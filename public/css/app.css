@@ -964,3 +964,5 @@ input.del-box { accent-color: #dc2626; }
 .loadplan.lp-saving { opacity: .6; pointer-events: none; }
 .lp-upload { margin: 0 0 10px; padding: 6px 10px; background: #f8fafc; border: 1px dashed #cbd5e1; border-radius: 6px; }
 .lp-order a { font-size: 12.5px; }
+.lp-card > summary { cursor: pointer; list-style: revert; }
+.lp-card > summary h2 { margin: 0; }
