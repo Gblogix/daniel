@@ -126,3 +126,21 @@ test('volume report: containers by size and TEU per month / quarter; customers s
   const agent = db.get("SELECT email FROM users WHERE role = 'agent' LIMIT 1");
   if (agent) assert.equal((await (await login(agent.email))('/reports/volume')).status, 403);
 });
+
+test('P/L check: "only the B/L containers" keeps those lines, leaves the others out', async () => {
+  const bl = { containers: ['TCNU1000001'], pallets: 2 };
+  const lines = [{ container_no: 'TCNU1000001', pallet_no: '1' }, { container_no: 'TCNU1000001', pallet_no: '2' }, { container_no: 'MSKU9999999', pallet_no: '1' }, { description: 'no container' }];
+  const r = C.summary(bl, { lines }, lines);
+  assert.equal(r.warnings.length, 2);
+  assert.deepEqual(r.only, { containers: ['TCNU1000001'], foreign: ['MSKU9999999'], kept: 3, dropped: 1, pallets: 2, blPallets: 2 });
+  assert.equal(C.summary(bl, { lines: lines.slice(0, 2) }, lines.slice(0, 2)).only, undefined);
+  assert.deepEqual(C.parseList('tcnu1000001, MSKU 9999999;bad'), ['TCNU1000001', 'MSKU9999999']);
+  // Loading-plan Excel: only the B/L container's rows are imported.
+  const id = S.create({ mode: 'FCL', hbl_no: 'VOLH0002' });
+  db.run("INSERT INTO containers (shipment_id, container_no) VALUES (?, 'TCNU1000001')", id);
+  const ExcelJS = require('exceljs'); const wb = new ExcelJS.Workbook(); const ws = wb.addWorksheet('Loading plan');
+  ws.addRow(['Container', 'Pallet', 'UPC', 'Description']); ws.addRow(['TCNU1000001', 'P1', '1', 'Cream']); ws.addRow(['MSKU9999999', 'P1', '2', 'Gel']);
+  const out = await require('../src/pallets').importXlsx(id, Buffer.from(await wb.xlsx.writeBuffer()), { onlyCtns: ['TCNU1000001'] });
+  assert.equal(out.lines, 1); assert.equal(out.dropped, 1); assert.deepEqual(out.foreign, ['MSKU9999999']);
+  assert.deepEqual(db.all('SELECT container_no FROM containers WHERE shipment_id = ?', id).map((c) => c.container_no), ['TCNU1000001']);
+});

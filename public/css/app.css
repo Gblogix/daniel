@@ -969,3 +969,8 @@ input.del-box { accent-color: #dc2626; }
 .vol-kpi .big { font-size: 1.6rem; display: block; margin: 2px 0; }
 .t.vol td, .t.vol th { white-space: nowrap; }
 .t.vol .vol-total td { border-top: 2px solid var(--line, #ccc); }
+dialog.pl-ask { max-width: 560px; border: 1px solid var(--line, #ccc); border-radius: 10px; padding: 18px 20px; }
+dialog.pl-ask::backdrop { background: rgba(0, 0, 0, .35); }
+dialog.pl-ask h3 { margin: 0 0 8px; }
+dialog.pl-ask ul { margin: 0 0 10px; padding-left: 18px; }
+dialog.pl-ask .actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; margin-top: 12px; }

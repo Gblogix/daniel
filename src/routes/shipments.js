@@ -258,6 +258,7 @@ router.post('/shipments/:id/pl-check', auth.requirePerm('shipments_edit'), uploa
       const f = (req.files || [])[0];
       if (!f || !/\.xlsx$/i.test(f.originalname)) return res.json({ warnings: [] });
       pl = { lines: await P.readXlsx(fs.readFileSync(f.path)) };
+      pl.incoming = pl.lines;
     } else {
       if (!['PL', 'CI', 'CIPL'].includes(req.body.doc_type)) return res.json({ warnings: [] });
       const { files } = await expandMailFiles((req.files || []).map((f) => ({ buffer: fs.readFileSync(f.path), filename: f.originalname, mime: f.mimetype, path: f.path })));
@@ -273,9 +274,9 @@ router.post('/shipments/:id/pl-check', auth.requirePerm('shipments_edit'), uploa
       const lines = S.mergeItems(s.items || [], items);
       const ctns = parts.flatMap((p) => (p.containers || []).map((c) => c.container_no));
       const count = C.plPallets(lines) ?? C.plPallets([], parts);
-      pl = { lines, containers: ctns, pallets: count };
+      pl = { lines, containers: ctns, pallets: count, incoming: items };
     }
-    res.json({ warnings: C.compare(bl, pl) });
+    res.json(C.summary(bl, pl, pl.incoming));
   } catch (e) {
     res.json({ warnings: [] }); // a check that cannot read the file never blocks the upload itself
   } finally { for (const f of req.files || []) fs.rmSync(f.path, { force: true }); }
@@ -286,9 +287,9 @@ router.post('/shipments/:id/loading/import', auth.requirePerm('shipments_edit'),
     require('../locks').assertUnlocked(id);
     if (!req.file) throw Object.assign(new Error('Choose the Excel file first'), { expose: true });
     if (!/\.xlsx$/i.test(req.file.originalname)) throw Object.assign(new Error('Upload the loading plan as .xlsx (a PDF packing list goes in Documents as PL)'), { expose: true });
-    const r = await P.importXlsx(id, fs.readFileSync(req.file.path));
+    const r = await P.importXlsx(id, fs.readFileSync(req.file.path), { onlyCtns: require('../plCheck').parseList(req.body.only_ctns) });
     S.addEvent(id, 'LOADPLAN', `Loading plan uploaded: ${r.lines} line(s), ${r.pallets} pallet(s)`, { userId: req.user.id, customerVisible: false });
-    flash(req, 'ok', `Loading plan uploaded — ${r.lines} line(s) on ${r.pallets} pallet(s)`);
+    flash(req, 'ok', `Loading plan uploaded — ${r.lines} line(s) on ${r.pallets} pallet(s)${r.dropped ? ` · ${r.dropped} line(s) of other containers (${r.foreign.join(', ')}) left out` : ''}`);
   } catch (e) {
     flash(req, 'err', e.expose || e.status === 400 ? e.message : `Could not read the Excel: ${e.message}`);
   } finally { if (req.file) fs.rmSync(req.file.path, { force: true }); }
@@ -637,9 +638,16 @@ router.post('/shipments/:id/documents', auth.requirePerm('shipments_edit'), uplo
     req.body.customer_visible ? 1 : 0, req.user.id).lastInsertRowid);
     for (const p of got) for (const i of p.items || []) i.doc_ids = String(docId); // deleting this document takes its lines along
   }
-  let added = '';
+  let added = ''; let left = '';
   if (parts.length) {
-    const { items } = require('../extract/index').mergeExtractions(parts);
+    let { items } = require('../extract/index').mergeExtractions(parts);
+    // "Only the B/L's containers" picked on the mismatch warning: lines of other containers are left out.
+    const only = require('../plCheck').parseList(req.body.only_ctns);
+    if (only) {
+      const { kept, dropped } = require('../plCheck').keepOnly(items, only);
+      if (dropped.length) left = ` · ${dropped.length} P/L line(s) of other containers (${[...new Set(dropped.map((l) => l.container_no))].join(', ')}) left out`;
+      items = kept;
+    }
     if (items.length) {
       const cur = S.find(id, null).items;
       const merged = S.mergeItems(cur, items);
@@ -652,7 +660,7 @@ router.post('/shipments/:id/documents', auth.requirePerm('shipments_edit'), uplo
         : ` · ${items.length} P/L line(s) added${invs.length ? ` (${invs.join(', ')})` : ''}`;
     }
   }
-  flash(req, 'ok', `${files.length - skipped} file(s) uploaded${skipped ? ` · ${skipped} already on the file (not stored again)` : ''}${added}`);
+  flash(req, 'ok', `${files.length - skipped} file(s) uploaded${skipped ? ` · ${skipped} already on the file (not stored again)` : ''}${added}${left}`);
   res.redirect(`/shipments/${id}#docs`);
 });
 

@@ -28,7 +28,9 @@ function plPallets(lines, docs = []) {
 function compare(bl, pl) {
   const warnings = [];
   const blCtns = [...new Set((bl.containers || []).map(norm).filter(Boolean))];
-  const plCtns = [...new Set([...(pl.lines || []).map((l) => l.container_no), ...(pl.containers || [])].map(norm).filter(isCtn))];
+  // The P/L's container column; container nos. read off its header text only when the lines name none.
+  let plCtns = [...new Set((pl.lines || []).map((l) => norm(l.container_no)).filter(isCtn))];
+  if (!plCtns.length) plCtns = [...new Set((pl.containers || []).map(norm).filter(isCtn))];
   if (blCtns.length && plCtns.length) {
     const notOnBl = plCtns.filter((c) => !blCtns.includes(c));
     const notOnPl = blCtns.filter((c) => !plCtns.includes(c));
@@ -45,4 +47,25 @@ function blOf(s) {
   return { containers: (s.containers || []).map((c) => c.container_no), pallets: blPallets(s) };
 }
 
-module.exports = { compare, blOf, blPallets, plPallets, PALLET_UNIT };
+/** Only the lines of the given containers (lines with no container no. stay: they cannot be told apart). */
+function keepOnly(lines, ctns) {
+  const ok = new Set([].concat(ctns || []).map(norm).filter(Boolean));
+  const kept = []; const dropped = [];
+  for (const l of lines) (!norm(l.container_no) || ok.has(norm(l.container_no)) ? kept : dropped).push(l);
+  return { kept, dropped };
+}
+/** "TCNU1,TCNU2" from a form → container nos. (null when not given). */
+const parseList = (v) => (v ? String(v).split(/[,;\n]+/).map(norm).filter(isCtn) : null);
+
+/** The check page's answer: warnings, plus what "only the B/L's containers" would keep. */
+function summary(bl, pl, incoming) {
+  const warnings = compare(bl, pl);
+  const blCtns = [...new Set((bl.containers || []).map(norm).filter(Boolean))];
+  const { kept, dropped } = keepOnly(incoming, blCtns);
+  if (!blCtns.length || !dropped.length) return { warnings };
+  const keptAll = keepOnly(pl.lines || [], blCtns).kept;
+  return { warnings, only: { containers: blCtns, foreign: [...new Set(dropped.map((l) => norm(l.container_no)))], kept: kept.length, dropped: dropped.length,
+    pallets: plPallets(keptAll), blPallets: bl.pallets || null } };
+}
+
+module.exports = { compare, blOf, blPallets, plPallets, keepOnly, parseList, summary, norm, PALLET_UNIT };

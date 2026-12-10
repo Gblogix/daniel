@@ -183,8 +183,10 @@ async function readXlsx(buffer) {
  * Apply an uploaded loading plan: the file's P/L lines become the sheet's lines (buyer, invoice, HS code, price, CBM of
  * the same UPC / SKU are kept), pallets get the sheet's load order, size and note.
  */
-async function importXlsx(shipmentId, buffer, { db = store.db } = {}) {
-  const lines = await readXlsx(buffer);
+async function importXlsx(shipmentId, buffer, { db = store.db, onlyCtns = null } = {}) {
+  let lines = await readXlsx(buffer);
+  let dropped = [];
+  if (onlyCtns) ({ kept: lines, dropped } = require('./plCheck').keepOnly(lines, onlyCtns));
   if (!lines.length) throw Object.assign(new Error('No product rows in the sheet'), { status: 400, expose: true });
   const old = db.all('SELECT * FROM cargo_items WHERE shipment_id = ? ORDER BY id', shipmentId);
   const used = new Set();
@@ -215,7 +217,8 @@ async function importXlsx(shipmentId, buffer, { db = store.db } = {}) {
   for (const c of [...new Set(lines.map((l) => l.container_no).filter(Boolean))]) {
     if (!db.get('SELECT 1 FROM containers WHERE shipment_id = ? AND container_no = ?', shipmentId, c)) db.run('INSERT INTO containers (shipment_id, container_no) VALUES (?, ?)', shipmentId, c);
   }
-  return { lines: lines.length, pallets: db.get('SELECT COUNT(*) AS n FROM pallets WHERE shipment_id = ?', shipmentId).n };
+  return { lines: lines.length, pallets: db.get('SELECT COUNT(*) AS n FROM pallets WHERE shipment_id = ?', shipmentId).n,
+    dropped: dropped.length, foreign: [...new Set(dropped.map((l) => l.container_no))] };
 }
 
 module.exports = { sync, plan, move, update, reorder, toXlsx, template, readXlsx, importXlsx };

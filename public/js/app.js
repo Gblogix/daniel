@@ -1158,7 +1158,24 @@ document.querySelectorAll('[data-loadplan]').forEach((root) => {
 });
 
 // P/L / loading-plan upload: the server compares its containers and pallet count with the B/L first.
-// A mismatch is shown once; OK imports anyway, Cancel stops.
+// A mismatch is shown once: import only the B/L's containers, import everything, or cancel.
+const gbPlAsk = (warnings, only) => new Promise((resolve) => {
+  const esc = (v) => String(v).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const d = document.createElement('dialog');
+  d.className = 'pl-ask';
+  d.innerHTML = `<h3>⚠ Check before importing</h3><ul>${warnings.map((w) => `<li>${esc(w)}</li>`).join('')}</ul>
+    ${only ? `<p class="small">Only the B/L's containers: <b class="mono">${only.containers.map(esc).join(', ')}</b> — ${only.kept} line(s) kept,
+      ${only.dropped} line(s) of <span class="mono">${only.foreign.map(esc).join(', ')}</span> left out${only.pallets ? ` · ${only.pallets} pallet(s)${only.blPallets ? ` (B/L ${only.blPallets})` : ''}` : ''}.</p>` : ''}
+    <div class="actions">${only ? '<button type="button" class="btn" data-a="only">✓ Import only the B/L containers</button>' : ''}
+      <button type="button" class="btn ${only ? 'secondary' : ''}" data-a="all">Import ${only ? 'everything' : 'anyway'}</button>
+      <button type="button" class="btn secondary" data-a="">Cancel</button></div>`;
+  document.body.appendChild(d);
+  const done = (v) => { d.close(); d.remove(); resolve(v); };
+  d.addEventListener('click', (e) => { const b = e.target.closest('[data-a]'); if (b) done(b.dataset.a); });
+  d.addEventListener('cancel', (e) => { e.preventDefault(); done(''); });
+  d.showModal();
+  d.querySelector('[data-a]')?.focus();
+});
 document.querySelectorAll('form[data-pl-check]').forEach((form) => {
   form.addEventListener('submit', async (e) => {
     if (form.dataset.plOk) return;
@@ -1171,17 +1188,26 @@ document.querySelectorAll('form[data-pl-check]').forEach((form) => {
     const btn = form.querySelector('button');
     const label = btn?.textContent;
     if (btn) { btn.disabled = true; btn.textContent = 'Checking against the B/L…'; }
-    let warnings = [];
+    let res = { warnings: [] };
     try {
       const fd = new FormData();
       [...input.files].forEach((f) => fd.append('files', f));
       if (type) fd.append('doc_type', type);
       if (kind) fd.append('kind', kind);
       const r = await fetch(form.dataset.plCheck, { method: 'POST', body: fd, credentials: 'same-origin' });
-      if (r.ok) warnings = (await r.json()).warnings || [];
-    } catch { warnings = []; }
+      if (r.ok) res = await r.json();
+    } catch { res = { warnings: [] }; }
     if (btn) { btn.disabled = false; btn.textContent = label; }
-    if (warnings.length && !window.confirm(`⚠ Check before importing:\n\n• ${warnings.join('\n• ')}\n\nImport anyway?`)) return;
+    form.querySelector('input[name=only_ctns]')?.remove();
+    if ((res.warnings || []).length) {
+      const a = await gbPlAsk(res.warnings, res.only);
+      if (!a) return;
+      if (a === 'only' && res.only) {
+        const h = document.createElement('input');
+        h.type = 'hidden'; h.name = 'only_ctns'; h.value = res.only.containers.join(',');
+        form.appendChild(h);
+      }
+    }
     form.dataset.plOk = '1';
     form.classList.add('busy');
     form.submit();
