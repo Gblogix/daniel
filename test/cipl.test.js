@@ -138,3 +138,29 @@ test('P/L container nos. in any format: above the table, on a row of their own, 
   // Two containers named together above the table: which line is in which is unknown.
   assert.deepEqual(R.itemsFromRows([['CONTAINER: TCNU5705257 / KOCU4090647'], ['Pallet No', 'Description', 'Qty'], ['1', 'GLMX120', 5]]).items.map((i) => i.container_no), [null]);
 });
+
+test('C/I + P/L in one file uploaded as PL, CI or C/I + P/L: the lines come from the P/L (price / HS from the C/I)', async () => {
+  const pl = (ws) => {
+    ws.addRow(['', 'PACKING LIST']);
+    ws.addRow(['CONTAINER NO: TCNU 570525-7']);
+    ws.addRow(['PALLET NO', 'DESCRIPTION', 'QTY', 'CTNS', 'G.W (KG)']);
+    ws.addRow(['1', 'Hair Pack', 600, 20, 240]); ws.addRow(['2', 'Hair Pack', 600, 20, 240]); ws.addRow(['TOTAL', '', 1200, 40, 480]);
+  };
+  const files = {
+    tabs: await book((wb) => { ciRows(wb.addWorksheet('Invoice')); pl(wb.addWorksheet('Packing List')); }),
+    stacked: await book((wb) => { const ws = wb.addWorksheet('Sheet1'); ciRows(ws); ws.addRow([]); pl(ws); }),
+  };
+  for (const [name, buf] of Object.entries(files)) {
+    for (const slot of ['PL', 'CI', 'CIPL']) {
+      const parts = (await extractFile({ buffer: buf, filename: 'docs.xlsx', docTypeHint: slot === 'CIPL' ? 'AUTO' : slot }))
+        .map((p) => ({ ...p, doc_type: p.doc_type === 'OTHER' ? slot : p.doc_type }));
+      const { items } = mergeExtractions(parts);
+      assert.deepEqual(items.map((i) => [i.pallet_no, i.container_no, i.quantity, i.packages]), [['1', 'TCNU5705257', 600, 20], ['2', 'TCNU5705257', 600, 20]], `${name} as ${slot}`);
+    }
+  }
+  const pdf = require('node:fs').readFileSync(require('node:path').join(__dirname, 'fixtures/CI_PL_HC-2410-07.pdf'));
+  for (const slot of ['PL', 'CI']) {
+    const parts = await extractFile({ buffer: pdf, filename: 'CI_PL_HC-2410-07.pdf', mime: 'application/pdf', docTypeHint: slot });
+    assert.deepEqual(parts.map((p) => p.doc_type), ['CI', 'PL'], `merged PDF as ${slot}`);
+  }
+});

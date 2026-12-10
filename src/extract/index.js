@@ -42,7 +42,7 @@ async function extractFile({ buffer, filename, mime, docTypeHint }) {
     } else if (seg.ocr && method === 'ocr') {
       result.warnings.push(`Scanned document read by OCR (confidence ${seg.ocrConfidence ?? '?'}%) — please double-check numbers`);
     }
-    out.push({ ...result, method, pages: seg.pages || null, sheet: seg.sheet || null, ocr: Boolean(seg.ocr), warnings: result.warnings || [] });
+    out.push({ ...result, method, pages: seg.pages || null, sheet: seg.sheet || null, ocr: Boolean(seg.ocr), warnings: result.warnings || [], source_file: segments.length > 1 ? `${filename}|${buffer.length}` : null });
   }
   return out;
 }
@@ -137,9 +137,17 @@ function mergeExtractions(docs) {
   const plDocs = docs.filter((d) => d.items?.length && d.doc_type === 'PL');
   const ciDocs = docs.filter((d) => d.items?.length && d.doc_type === 'CI');
   const invOf = (d) => (d.ci_invoice_no || '').toUpperCase();
+  // A C/I and P/L in the same file are one shipment's pair: the P/L without its own invoice no. takes the C/I's,
+  // and that C/I adds no lines of its own (its price / HS code fill the P/L lines).
+  for (const d of plDocs) {
+    if (invOf(d) || !d.source_file) continue;
+    const ci = ciDocs.find((c) => c.source_file === d.source_file && invOf(c));
+    if (ci) { d.ci_invoice_no = ci.ci_invoice_no; for (const i of d.items) if (!i.invoice_no) i.invoice_no = ci.ci_invoice_no; }
+  }
   const plInvoices = new Set(plDocs.map(invOf));
+  const plFiles = new Set(plDocs.map((d) => d.source_file).filter(Boolean));
   const itemDocs = plDocs.length
-    ? [...plDocs, ...ciDocs.filter((d) => invOf(d) && !plInvoices.has(invOf(d)))]
+    ? [...plDocs, ...ciDocs.filter((d) => invOf(d) && !plInvoices.has(invOf(d)) && !(d.source_file && plFiles.has(d.source_file)))]
     : docs.filter((d) => d.items?.length).sort((a, b) => rank('items', a.doc_type) - rank('items', b.doc_type)).slice(0, 1);
   // Several lists of the same goods (the same P/L twice, Excel + PDF, overlapping lists): the same line is combined
   // into one, each document filling the other's blanks (UPC / pallet from the Excel, HS code / price from the PDF…).
