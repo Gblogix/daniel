@@ -153,6 +153,23 @@ router.get('/history', auth.requireInternal, (req, res) => {
 
 /** Form helper: what past files suggest for the fields still empty (carrier, pick-up location, delivery). */
 // Deliver-to picked on the form: its address (last file delivered there, else Parties).
+// "Deliver to" (and other party boxes with data-new-party-type): a name typed that is not on the list is added
+// right there as a party of that type. An existing party of the same name is used (and given the type) instead.
+router.post('/parties/quick-add', auth.requirePerm('shipments_edit'), auth.checkCsrf, (req, res) => {
+  const PT = require('../partyTypes');
+  const type = PT.LABELS[req.body.type] ? req.body.type : 'delivery';
+  const name = String(req.body.name || '').replace(/\s+/g, ' ').trim().slice(0, 200);
+  if (name.length < 2) return res.status(400).json({ error: 'Type the name first' });
+  const db = store.db;
+  const same = db.get('SELECT id, name, type, types FROM companies WHERE UPPER(TRIM(name)) = UPPER(?)', name);
+  if (same) {
+    const list = String(same.types || same.type || '').split(',').filter(Boolean);
+    if (!list.includes(type)) db.run('UPDATE companies SET types = ? WHERE id = ?', [...list, type].join(','), same.id);
+    return res.json({ id: same.id, name: same.name, existed: true });
+  }
+  const id = Number(db.run('INSERT INTO companies (name, type, types) VALUES (?, ?, ?)', name, type, type).lastInsertRowid);
+  res.json({ id, name });
+});
 router.get('/delivery-address.json', auth.requireInternal, (req, res) => {
   res.json(require('../autofill').deliveryAddressFor(Number(req.query.company) || 0, { excludeId: Number(req.query.id) || 0 }) || {});
 });

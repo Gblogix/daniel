@@ -367,8 +367,25 @@ document.querySelectorAll('select[data-party-search], select:not([multiple])').f
     const hits = opts().map((o) => ({ o, t: o.textContent.trim(), g: o.parentElement.tagName === 'OPTGROUP' ? o.parentElement.label : '' }))
       .filter((x) => !ql || x.t.toLowerCase().includes(ql));
     if (ql) hits.sort((a, b) => Number(!a.t.toLowerCase().startsWith(ql)) - Number(!b.t.toLowerCase().startsWith(ql)));
-    return hits.slice(0, ql ? 12 : 80).map((x) => ({ label: x.t, sub: x.g, value: x.o.value }));
-  }, (it) => {
+    const out = hits.slice(0, ql ? 12 : 80).map((x) => ({ label: x.t, sub: x.g, value: x.o.value }));
+    // A new delivery location (etc.): offered when the name typed is not on the list exactly.
+    if (sel.dataset.newPartyType && typed.trim().length >= 2 && !hits.some((x) => x.t.toLowerCase() === ql.trim())) {
+      out.push({ label: `＋ Add "${typed.trim()}" as a new ${sel.dataset.newPartyType === 'delivery' ? 'delivery location' : 'party'}`, sub: 'saved to Parties', add: typed.trim() });
+    }
+    return out;
+  }, async (it) => {
+    if (it.add) {
+      const csrf = sel.form?.querySelector('input[name=_csrf]')?.value || document.querySelector('input[name=_csrf]')?.value || '';
+      try {
+        const r = await fetch('/parties/quick-add', { method: 'POST', headers: { Accept: 'application/json', 'Content-Type': 'application/x-www-form-urlencoded' },
+          body: new URLSearchParams({ _csrf: csrf, name: it.add, type: sel.dataset.newPartyType }) });
+        const j = await r.json().catch(() => ({}));
+        if (!r.ok || !j.id) throw new Error(j.error || `error ${r.status}`);
+        if (!sel.querySelector(`option[value="${j.id}"]`)) { const o = new Option(j.name, j.id); sel.insertBefore(o, sel.querySelector('optgroup') || null); }
+        it = { value: String(j.id), label: j.name };
+        (window.gbToast || window.parent?.gbToast)?.(j.existed ? `"${j.name}" was already on Parties — picked it` : `"${j.name}" added to Parties — Save the file to keep it`);
+      } catch (err) { window.alert(`Could not add "${it.add}": ${err.message}`); return; }
+    }
     sel.value = it.value; box.value = compact ? it.label : '';
     sel.dispatchEvent(new Event('change', { bubbles: true }));
     (compact ? box : sel).classList.add('just-picked'); setTimeout(() => (compact ? box : sel).classList.remove('just-picked'), 900);

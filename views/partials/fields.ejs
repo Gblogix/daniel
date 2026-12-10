@@ -177,7 +177,7 @@
     <%- inp('pickup_appt', 'Pickup appt.', 'datetime-local') %>
     <%- inp('picked_up_at', 'Picked up', 'date') %>
     <%- fcl(inp('empty_returned_at', 'Empty returned', 'date')) %>
-    <%- sel('delivery_company_id', 'Deliver to', deliveries.concat(customers)) %>
+    <%- party('delivery_company_id', 'Deliver to', deliveries.concat(customers)).replace('<select ', '<select data-new-party-type="delivery" ') %>
     <%- ta('delivery_address', 'Delivery addr.') %>
     <%- inp('delivery_date', 'Delivery date', 'date') %>
     <%- inp('delivery_time', 'Delivery time', 'time') %>
