@@ -445,6 +445,8 @@ function extractRules(text, { filename = '', rows = null } = {}) {
   if (rows) {
     const { items, totals, packageUnit } = itemsFromRows(rows);
     out.items = items;
+    // Lines with no container of their own, on a list naming one container: they are all in it.
+    if (items.length && out.containers.length === 1 && !items.some((i) => i.container_no)) for (const i of items) i.container_no = out.containers[0].container_no;
     if (items.length && packageUnit && out.packages == null) out.package_unit = packageUnit;
     if (items.length) {
       // Table totals beat free-text matching: use the TOTAL row, else the sum of the lines.
@@ -550,7 +552,7 @@ function itemsFromRows(rows) {
     sku: /^(SKU|ITEM\s*(NO|CODE|#)|STYLE\s*(NO|#)?$|MODEL)/i,
     // Loading lists: which pallet / container a line is on ("PLTS" / "PALLETS" are counts, not numbers).
     pallet_no: /^(PALLET|PLT|SKID)\s*\/?\s*(NO\b\.?|#|ID\b|NUMBER)|^(PALLET|SKID)$/i,
-    container_no: /^(CONTAINER|CNTR|CTNR)\s*(NO\.?|#|NUMBER)?$/i,
+    container_no: /^(CONTAINER|CNTR|CTNR|CONT\.)\s*(NO\b\.?|#|NUMBER|\/|$)|^(CNTR|CTNR)\s*#?$/i,
     description: /DESCRIPTION|ITEM|PRODUCT|GOODS|COMMODITY|품명|품목/i,
     hs_code: /HS\s*CODE|HTS/i,
     unit_price: /UNIT\s*PRICE|PRICE|단가/i,
@@ -588,9 +590,15 @@ function itemsFromRows(rows) {
   // Pallet / container no. are often written once per pallet (merged cells): carry them down.
   let lastPallet = null; let lastCtn = null;
   const code = (v) => String(v ?? '').trim().replace(/\.0+$/, '').replace(/\s+/g, '');
+  // A container no. in any format: "TCNU5705257", "TCNU 570525-7", "tcnu-570525 7", "TCNU570525(7)".
+  const ctnIn = (v) => { const m = /(?:^|[^A-Z])([A-Z]{3}[UJZ])\s*[-/.]?\s*(\d{6})\s*[-/.]?\s*\(?\s*(\d)\s*\)?(?!\d)/.exec(String(v ?? '').toUpperCase()); return m ? m[1] + m[2] + m[3] : null; };
   // The table ends at its TOTAL row, or where the next form section / document starts ("PACKING LIST",
   // "3. NOTIFY PARTY:", "SAY: …", a repeated header): nothing after it is a cargo line.
   const SECTION = /^(PACKING\s+LIST|COMMERCIAL\s+INVOICE|\d{1,2}\.\s*[A-Z][A-Z /&]+:?$|SAY\b|TOTAL\s+(?:PACKAGES|AMOUNT)\s*:|SHIPPER\b|CONSIGNEE\b|NOTIFY\b|SIGNED\b|SIGNATURE\b|REMARKS?\b|MARKS\s*&)/i;
+  // One container named above the table ("CONTAINER NO: …"): the lines start in it (several there: unknown).
+  const ctnAll = (v) => [...String(v ?? '').toUpperCase().matchAll(/(?:^|[^A-Z])([A-Z]{3}[UJZ])\s*[-/.]?\s*(\d{6})\s*[-/.]?\s*\(?\s*(\d)\s*\)?(?!\d)/g)].map((m) => m[1] + m[2] + m[3]);
+  const above = [...new Set(rows.slice(0, header).flatMap((r) => r.flatMap(ctnAll)))];
+  if (above.length === 1) [lastCtn] = above;
   for (const row of rows.slice(dataFrom)) {
     const cells = row.map((c) => String(c ?? '').trim());
     const pick = (k) => (k in map ? cells[map[k]] || '' : '');
@@ -607,15 +615,19 @@ function itemsFromRows(rows) {
       continue;
     }
     const first = cells.find((c) => c) || '';
+    // A container no. on a row of its own ("CONTAINER NO: TCNU5705257" over its pallets) or in some other cell of the
+    // line (marks, remarks…): the lines below are in that container.
+    const ctnHere = ctnIn(pick('container_no')) || cells.map((c, i) => (i === map.description ? null : ctnIn(c))).find(Boolean) || null;
+    if (ctnHere) lastCtn = ctnHere;
     if (items.length && (SECTION.test(first) || SECTION.test(desc))) break;
     if (!desc || SECTION.test(desc) || COLS.description.test(desc) && !numIn(pick('quantity'))) continue;
     // "12,000 PCS" in the quantity cell carries the unit
     const qtyUnit = /[\d.,]+\s*([A-Z]{2,6})\b/i.exec(pick('quantity'));
     if (pick('pallet_no')) lastPallet = code(pick('pallet_no')).toUpperCase();
-    if (pick('container_no')) lastCtn = code(pick('container_no')).toUpperCase();
+    if (pick('container_no') && !ctnHere) lastCtn = code(pick('container_no')).toUpperCase();
     items.push({
       po_no: pick('po_no') || null, sku: (skuIsName ? null : skuCell) || null, upc: code(pick('upc')) || null,
-      pallet_no: 'pallet_no' in map ? lastPallet : null, container_no: 'container_no' in map ? lastCtn : null,
+      pallet_no: 'pallet_no' in map ? lastPallet : null, container_no: lastCtn,
       description: desc, hs_code: pick('hs_code') || null,
       quantity: n('quantity'), unit: pick('unit') || (qtyUnit ? qtyUnit[1].toUpperCase() : null) || qtyHeaderUnit,
       // Box counts from a formula (1883 pcs / 12 = 156.917) are whole boxes.

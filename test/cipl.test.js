@@ -127,3 +127,14 @@ test('a later P/L adds its invoice lines; the same invoice uploaded again replac
   assert.deepEqual(mergeItems(both, [{ description: 'no invoice no.' }]).map((i) => i.description), ['no invoice no.']);
   assert.equal(mergeItems(both, []), both);
 });
+
+test('P/L container nos. in any format: above the table, on a row of their own, in another column', () => {
+  const R = require('../src/extract/rules');
+  const rows = [['PACKING LIST'], ['CONTAINER NO: TCNU 570525-7'], ['Pallet No', 'Description', 'Qty'], ['1', 'GLMX120', 5], ['2', 'GLMX120', 5],
+    ['Container: kocu-4090647', '', ''], ['3', 'GLMX177', 4], ['TOTAL', '', 14]];
+  assert.deepEqual(R.itemsFromRows(rows).items.map((i) => i.container_no), ['TCNU5705257', 'TCNU5705257', 'KOCU4090647']);
+  assert.deepEqual(R.itemsFromRows([['Pallet No', 'Description', 'Qty', 'Marks'], ['1', 'GLMX120', 5, 'tcnu570525(7)'], ['2', 'GLMX177', 5, '']]).items.map((i) => i.container_no), ['TCNU5705257', 'TCNU5705257']);
+  assert.deepEqual(R.itemsFromRows([['CNTR NO / SEAL', 'Pallet No', 'Description', 'Qty'], ['TCNU5705257 / SL123', '1', 'A', 1]]).items.map((i) => i.container_no), ['TCNU5705257']);
+  // Two containers named together above the table: which line is in which is unknown.
+  assert.deepEqual(R.itemsFromRows([['CONTAINER: TCNU5705257 / KOCU4090647'], ['Pallet No', 'Description', 'Qty'], ['1', 'GLMX120', 5]]).items.map((i) => i.container_no), [null]);
+});

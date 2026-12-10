@@ -975,3 +975,7 @@ dialog.pl-ask h3 { margin: 0 0 8px; }
 dialog.pl-ask ul { margin: 0 0 10px; padding-left: 18px; }
 dialog.pl-ask .actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; margin-top: 12px; }
 dialog.pl-ask .pl-targets ul { margin: 4px 0 0; }
+/* P/L / container lines: the ✕ (remove line) stays in view at the right edge of a wide table. */
+table.item-lines td:last-child, table.item-lines th:last-child, table.ctn-lines td:last-child, table.ctn-lines th:last-child {
+  position: sticky; right: 0; z-index: 1; box-shadow: -8px 0 8px -8px rgba(15, 23, 42, .25); }
+table.item-lines td:last-child, table.ctn-lines td:last-child { background: #fff; }
