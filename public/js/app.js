@@ -1159,7 +1159,7 @@ document.querySelectorAll('[data-loadplan]').forEach((root) => {
 
 // P/L / loading-plan upload: the server compares its containers and pallet count with the B/L first.
 // A mismatch is shown once: import only the B/L's containers, import everything, or cancel.
-const gbPlAsk = (warnings, only) => new Promise((resolve) => {
+const gbPlAsk = (warnings, only, whole) => new Promise((resolve) => {
   const esc = (v) => String(v).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const d = document.createElement('dialog');
   d.className = 'pl-ask';
@@ -1169,9 +1169,15 @@ const gbPlAsk = (warnings, only) => new Promise((resolve) => {
     ${only?.targets?.length ? `<div class="small pl-targets"><b>Other containers:</b><ul>${only.targets.map((x) => `<li><span class="mono">${esc(x.container_no)}</span> → ${x.file
       ? `file <b>${esc(x.file.ref_no)}</b>${x.file.hbl_no ? ` · HBL ${esc(x.file.hbl_no)}` : ''}${x.file.mbl_no ? ` · MBL ${esc(x.file.mbl_no)}` : ''}`
       : `<span class="muted">${x.count ? `on ${x.count} files — not sent automatically` : 'no file has this container yet'}</span>`}</li>`).join('')}</ul></div>` : ''}
-    <div class="actions">${only?.targets?.some((x) => x.file) ? '<button type="button" class="btn" data-a="route">✓ B/L containers here + send the rest to their files</button>' : ''}
+    ${whole ? `<p class="small">The P/L lines have no container column — <span class="mono">${whole.containers.map(esc).join(', ')}</span> come from its header, so the lines cannot be split by container.</p>
+      ${whole.targets?.length ? `<div class="small pl-targets"><ul>${whole.targets.map((x) => `<li><span class="mono">${esc(x.container_no)}</span> → ${x.file
+        ? `file <b>${esc(x.file.ref_no)}</b>${x.file.hbl_no ? ` · HBL ${esc(x.file.hbl_no)}` : ''}${x.file.mbl_no ? ` · MBL ${esc(x.file.mbl_no)}` : ''}`
+        : `<span class="muted">${x.count ? `on ${x.count} files` : 'no file has this container yet'}</span>`}</li>`).join('')}</ul></div>` : ''}` : ''}
+    <div class="actions">${whole?.file ? `<button type="button" class="btn" data-a="whole">✓ Move this P/L to file ${esc(whole.file.ref_no)}</button>` : ''}
+      ${whole ? '<button type="button" class="btn secondary" data-a="nolines">Keep the document only (no P/L lines)</button>' : ''}
+      ${only?.targets?.some((x) => x.file) ? '<button type="button" class="btn" data-a="route">✓ B/L containers here + send the rest to their files</button>' : ''}
       ${only ? `<button type="button" class="btn ${only.targets?.some((x) => x.file) ? 'secondary' : ''}" data-a="only">Import only the B/L containers</button>` : ''}
-      <button type="button" class="btn ${only ? 'secondary' : ''}" data-a="all">Import ${only ? 'everything' : 'anyway'}</button>
+      <button type="button" class="btn ${only || whole?.file ? 'secondary' : ''}" data-a="all">Import ${only ? 'everything' : 'anyway'}${whole ? ' here' : ''}</button>
       <button type="button" class="btn secondary" data-a="">Cancel</button></div>`;
   document.body.appendChild(d);
   const done = (v) => { d.close(); d.remove(); resolve(v); };
@@ -1204,11 +1210,13 @@ document.querySelectorAll('form[data-pl-check]').forEach((form) => {
     if (btn) { btn.disabled = false; btn.textContent = label; }
     form.querySelectorAll('input[data-pl-added]').forEach((h) => h.remove());
     if ((res.warnings || []).length) {
-      const a = await gbPlAsk(res.warnings, res.only);
+      const a = await gbPlAsk(res.warnings, res.only, res.whole);
       if (!a) return;
       const hidden = (name, value) => { const h = document.createElement('input'); h.type = 'hidden'; h.name = name; h.value = value; h.dataset.plAdded = ''; form.appendChild(h); };
       if ((a === 'only' || a === 'route') && res.only) hidden('only_ctns', res.only.containers.join(','));
       if (a === 'route') hidden('route_rest', '1');
+      if (a === 'whole' && res.whole?.file) hidden('whole_to', res.whole.file.id);
+      if (a === 'nolines') hidden('no_lines', '1');
     }
     form.dataset.plOk = '1';
     form.classList.add('busy');

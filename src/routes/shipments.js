@@ -279,6 +279,10 @@ router.post('/shipments/:id/pl-check', auth.requirePerm('shipments_edit'), uploa
     const out = C.summary(bl, pl, pl.incoming);
     // P/L uploads (not the loading-plan sheet, which replaces a file's lines): where the other containers' lines could go.
     if (out.only && req.body.kind !== 'loadplan') out.only.targets = require('../plRoute').targets(out.only.foreign, id);
+    if (out.whole && req.body.kind !== 'loadplan') {
+      out.whole.targets = require('../plRoute').targets(out.whole.foreign, id);
+      if (out.whole.all) out.whole.file = require('../plRoute').wholeTarget(out.whole.foreign, id);
+    }
     res.json(out);
   } catch (e) {
     res.json({ warnings: [] }); // a check that cannot read the file never blocks the upload itself
@@ -622,7 +626,7 @@ router.post('/shipments/:id/documents', auth.requirePerm('shipments_edit'), uplo
   // The very same file already on this file (same size and bytes): not stored again.
   const same = (f) => store.db.all('SELECT stored_path FROM documents WHERE shipment_id = ? AND size = ?', id, f.buffer.length)
     .some((d) => d.stored_path && fs.existsSync(d.stored_path) && fs.readFileSync(d.stored_path).equals(f.buffer));
-  let skipped = 0;
+  let skipped = 0; const newDocs = [];
   for (const f of files) {
     if (same(f)) { skipped++; if (f.path) fs.rmSync(f.path, { force: true }); continue; }
     let stored = f.path;
@@ -640,10 +644,21 @@ router.post('/shipments/:id/documents', auth.requirePerm('shipments_edit'), uplo
       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, id, req.body.doc_type === 'CIPL' ? 'CI' : req.body.doc_type || 'OTHER', f.filename, stored, f.mime, f.buffer.length,
     req.body.customer_visible ? 1 : 0, req.user.id).lastInsertRowid);
     for (const p of got) for (const i of p.items || []) i.doc_ids = String(docId); // deleting this document takes its lines along
+    if (got.length) newDocs.push(docId);
   }
   let added = ''; let left = '';
   if (parts.length) {
     let { items } = require('../extract/index').mergeExtractions(parts);
+    // Picked on the mismatch warning: keep the document only, or move the whole P/L to the file with its containers.
+    if (req.body.no_lines === '1') { left = ` · P/L lines not added (${items.length} line(s) — document kept only)`; items = []; }
+    const wholeTo = Number(req.body.whole_to) || 0;
+    if (wholeTo && items.length) {
+      try {
+        const r = require('../plRoute').moveWhole(id, wholeTo, items, newDocs, { userId: req.user.id });
+        left = ` · P/L moved to file ${r.target.ref_no}${r.target.hbl_no ? ` (HBL ${r.target.hbl_no})` : ''} with ${items.length} line(s) — its containers are on that file`;
+        items = [];
+      } catch (e) { left = ` · could not move the P/L to the other file (${e.message}) — added here`; }
+    }
     // "Only the B/L's containers" picked on the mismatch warning: lines of other containers are left out.
     const only = require('../plCheck').parseList(req.body.only_ctns);
     if (only) {

@@ -61,6 +61,13 @@ const parseList = (v) => (v ? String(v).split(/[,;\n]+/).map(norm).filter(isCtn)
 function summary(bl, pl, incoming) {
   const warnings = compare(bl, pl);
   const blCtns = [...new Set((bl.containers || []).map(norm).filter(Boolean))];
+  // No container column on the P/L lines: the containers come from its header text, so the lines cannot be split —
+  // the whole P/L is for those containers.
+  if (blCtns.length && !(incoming || []).some((l) => isCtn(norm(l.container_no)))) {
+    const hdr = [...new Set((pl.containers || []).map(norm).filter(isCtn))];
+    const foreign = hdr.filter((c) => !blCtns.includes(c));
+    return foreign.length ? { warnings, whole: { containers: hdr, foreign, all: foreign.length === hdr.length, lines: (incoming || []).length } } : { warnings };
+  }
   const { kept, dropped } = keepOnly(incoming, blCtns);
   if (!blCtns.length || !dropped.length) return { warnings };
   const keptAll = keepOnly(pl.lines || [], blCtns).kept;

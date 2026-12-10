@@ -76,4 +76,25 @@ function send(sourceId, lines, { userId = null, db = store.db } = {}) {
   return { sent, notSent };
 }
 
-module.exports = { fileFor, targets, addLines, send };
+/** The one other file that has every one of these containers (the whole P/L goes there), else null. */
+function wholeTarget(containers, exceptId, db = store.db) {
+  const ts = targets(containers, exceptId, db);
+  const ids = [...new Set(ts.map((x) => x.file?.id || 0))];
+  return ts.length && ids.length === 1 && ids[0] ? ts[0].file : null;
+}
+
+/** Move this upload's P/L documents and their lines to another file (the P/L was for that file's containers). */
+function moveWhole(sourceId, targetId, items, docIds, { userId = null, db = store.db } = {}) {
+  const S = require('./shipments');
+  require('./locks').assertUnlocked(targetId, db);
+  const target = db.get('SELECT id, ref_no, hbl_no FROM shipments WHERE id = ?', targetId);
+  if (!target || targetId === sourceId) throw Object.assign(new Error('That file was not found'), { status: 400, expose: true });
+  for (const d of docIds) db.run('UPDATE documents SET shipment_id = ? WHERE id = ? AND shipment_id = ?', targetId, d, sourceId);
+  const r = addLines(targetId, items);
+  const source = db.get('SELECT ref_no FROM shipments WHERE id = ?', sourceId) || {};
+  S.addEvent(targetId, 'PL', `P/L (${items.length} line(s)) received from file ${source.ref_no || sourceId} — uploaded there, its containers are on this file`, { userId, customerVisible: false });
+  S.addEvent(sourceId, 'PL', `P/L uploaded here was for ${target.ref_no}'s containers — moved there (${items.length} line(s))`, { userId, customerVisible: false });
+  return { target, ...r };
+}
+
+module.exports = { fileFor, targets, addLines, send, wholeTarget, moveWhole };

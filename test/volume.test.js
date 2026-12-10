@@ -167,3 +167,23 @@ test('P/L lines of other containers go to the one file that has the container (w
   const copy = db.get('SELECT * FROM documents WHERE id = ?', Number(got[0].doc_ids));
   assert.equal(copy.shipment_id, dst); assert.notEqual(copy.stored_path, f); assert.ok(fs.existsSync(copy.stored_path));
 });
+
+test('P/L with containers only in its header: move the whole P/L to the file that has them, or keep the document only', () => {
+  const R = require('../src/plRoute');
+  const bl = { containers: ['HMMU6697166', 'KOCU4707791'], pallets: null };
+  const lines = [{ description: 'Cream' }, { description: 'Gel' }];
+  const r = C.summary(bl, { lines, containers: ['TCNU5705257', 'KOCU4090647'] }, lines);
+  assert.match(r.warnings[0], /Container mismatch/);
+  assert.deepEqual(r.whole, { containers: ['TCNU5705257', 'KOCU4090647'], foreign: ['TCNU5705257', 'KOCU4090647'], all: true, lines: 2 });
+  assert.equal(C.summary(bl, { lines, containers: ['HMMU6697166'] }, lines).whole, undefined);
+  const src = S.create({ mode: 'FCL', hbl_no: 'WHOLE-SRC' });
+  const dst = S.create({ mode: 'FCL', hbl_no: 'WHOLE-DST' });
+  db.run("INSERT INTO containers (shipment_id, container_no) VALUES (?, 'TCNU5705257'), (?, 'KOCU4090647')", dst, dst);
+  assert.equal(R.wholeTarget(['TCNU5705257', 'KOCU4090647'], src).id, dst);
+  assert.equal(R.wholeTarget(['TCNU5705257', 'ZZZU0000000'], src), null);
+  const doc = Number(db.run("INSERT INTO documents (shipment_id, doc_type, filename, size) VALUES (?, 'PL', 'pl.pdf', 1)", src).lastInsertRowid);
+  R.moveWhole(src, dst, lines.map((l) => ({ ...l, doc_ids: String(doc) })), [doc], {});
+  assert.equal(db.get('SELECT shipment_id FROM documents WHERE id = ?', doc).shipment_id, dst);
+  assert.deepEqual(db.all('SELECT description, doc_ids FROM cargo_items WHERE shipment_id = ? ORDER BY id', dst).map((x) => [x.description, x.doc_ids]), [['Cream', String(doc)], ['Gel', String(doc)]]);
+  assert.equal(db.get('SELECT COUNT(*) AS n FROM cargo_items WHERE shipment_id = ?', src).n, 0);
+});
