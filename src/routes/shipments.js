@@ -276,7 +276,10 @@ router.post('/shipments/:id/pl-check', auth.requirePerm('shipments_edit'), uploa
       const count = C.plPallets(lines) ?? C.plPallets([], parts);
       pl = { lines, containers: ctns, pallets: count, incoming: items };
     }
-    res.json(C.summary(bl, pl, pl.incoming));
+    const out = C.summary(bl, pl, pl.incoming);
+    // P/L uploads (not the loading-plan sheet, which replaces a file's lines): where the other containers' lines could go.
+    if (out.only && req.body.kind !== 'loadplan') out.only.targets = require('../plRoute').targets(out.only.foreign, id);
+    res.json(out);
   } catch (e) {
     res.json({ warnings: [] }); // a check that cannot read the file never blocks the upload itself
   } finally { for (const f of req.files || []) fs.rmSync(f.path, { force: true }); }
@@ -645,8 +648,17 @@ router.post('/shipments/:id/documents', auth.requirePerm('shipments_edit'), uplo
     const only = require('../plCheck').parseList(req.body.only_ctns);
     if (only) {
       const { kept, dropped } = require('../plCheck').keepOnly(items, only);
-      if (dropped.length) left = ` · ${dropped.length} P/L line(s) of other containers (${[...new Set(dropped.map((l) => l.container_no))].join(', ')}) left out`;
       items = kept;
+      // "…and send the rest to their files": the other containers' lines go to the file that has each container.
+      let rest = dropped;
+      if (dropped.length && req.body.route_rest === '1') {
+        const r = require('../plRoute').send(id, dropped, { userId: req.user.id });
+        if (r.sent.length) left += ` · sent to ${r.sent.map((x) => `${x.file.ref_no}${x.file.hbl_no ? ` (HBL ${x.file.hbl_no})` : ''}: ${x.lines} line(s) of ${x.container_nos.join(', ')}`).join('; ')}`;
+        const done = new Set(r.sent.flatMap((x) => x.container_nos));
+        rest = dropped.filter((l) => !done.has(require('../plCheck').norm(l.container_no)));
+        if (r.notSent.length) left += ` · not sent: ${r.notSent.map((x) => `${x.container_no} (${x.why})`).join(', ')}`;
+      }
+      if (rest.length) left += ` · ${rest.length} P/L line(s) of other containers (${[...new Set(rest.map((l) => l.container_no))].join(', ')}) left out`;
     }
     if (items.length) {
       const cur = S.find(id, null).items;

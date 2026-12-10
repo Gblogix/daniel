@@ -144,3 +144,26 @@ test('P/L check: "only the B/L containers" keeps those lines, leaves the others 
   assert.equal(out.lines, 1); assert.equal(out.dropped, 1); assert.deepEqual(out.foreign, ['MSKU9999999']);
   assert.deepEqual(db.all('SELECT container_no FROM containers WHERE shipment_id = ?', id).map((c) => c.container_no), ['TCNU1000001']);
 });
+
+test('P/L lines of other containers go to the one file that has the container (with a copy of the P/L)', () => {
+  const R = require('../src/plRoute');
+  const src = S.create({ mode: 'FCL', hbl_no: 'ROUTE-SRC' });
+  const dst = S.create({ mode: 'FCL', hbl_no: 'ROUTE-DST' });
+  db.run("INSERT INTO containers (shipment_id, container_no) VALUES (?, 'RTEU1000001')", dst);
+  const a = S.create({ mode: 'LCL', hbl_no: 'ROUTE-A' }); const b = S.create({ mode: 'LCL', hbl_no: 'ROUTE-B' });
+  db.run("INSERT INTO containers (shipment_id, container_no) VALUES (?, 'RTEU2000002'), (?, 'RTEU2000002')", a, b);
+  const f = path.join(process.env.UPLOAD_DIR, 'pl-route.xlsx'); fs.writeFileSync(f, 'x');
+  const doc = Number(db.run("INSERT INTO documents (shipment_id, doc_type, filename, stored_path, size) VALUES (?, 'PL', 'pl.xlsx', ?, 1)", src, f).lastInsertRowid);
+  const lines = [{ description: 'Cream', container_no: 'RTEU1000001', pallet_no: '1', doc_ids: String(doc) },
+    { description: 'Gel', container_no: 'RTEU2000002', pallet_no: '1', doc_ids: String(doc) },
+    { description: 'Soap', container_no: 'RTEU3000003', pallet_no: '1', doc_ids: String(doc) }];
+  assert.deepEqual(R.targets(['RTEU1000001', 'RTEU2000002', 'RTEU3000003'], src).map((x) => [x.container_no, x.file?.id ?? null, x.count]),
+    [['RTEU1000001', dst, 1], ['RTEU2000002', null, 2], ['RTEU3000003', null, 0]]);
+  const r = R.send(src, lines, {});
+  assert.deepEqual(r.sent.map((x) => [x.file.id, x.container_nos, x.lines]), [[dst, ['RTEU1000001'], 1]]);
+  assert.deepEqual(r.notSent.map((x) => x.why), ['on 2 files', 'no file has it']);
+  const got = db.all('SELECT description, doc_ids FROM cargo_items WHERE shipment_id = ?', dst);
+  assert.equal(got.length, 1); assert.equal(got[0].description, 'Cream');
+  const copy = db.get('SELECT * FROM documents WHERE id = ?', Number(got[0].doc_ids));
+  assert.equal(copy.shipment_id, dst); assert.notEqual(copy.stored_path, f); assert.ok(fs.existsSync(copy.stored_path));
+});

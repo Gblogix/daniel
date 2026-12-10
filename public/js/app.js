@@ -1166,7 +1166,11 @@ const gbPlAsk = (warnings, only) => new Promise((resolve) => {
   d.innerHTML = `<h3>⚠ Check before importing</h3><ul>${warnings.map((w) => `<li>${esc(w)}</li>`).join('')}</ul>
     ${only ? `<p class="small">Only the B/L's containers: <b class="mono">${only.containers.map(esc).join(', ')}</b> — ${only.kept} line(s) kept,
       ${only.dropped} line(s) of <span class="mono">${only.foreign.map(esc).join(', ')}</span> left out${only.pallets ? ` · ${only.pallets} pallet(s)${only.blPallets ? ` (B/L ${only.blPallets})` : ''}` : ''}.</p>` : ''}
-    <div class="actions">${only ? '<button type="button" class="btn" data-a="only">✓ Import only the B/L containers</button>' : ''}
+    ${only?.targets?.length ? `<div class="small pl-targets"><b>Other containers:</b><ul>${only.targets.map((x) => `<li><span class="mono">${esc(x.container_no)}</span> → ${x.file
+      ? `file <b>${esc(x.file.ref_no)}</b>${x.file.hbl_no ? ` · HBL ${esc(x.file.hbl_no)}` : ''}${x.file.mbl_no ? ` · MBL ${esc(x.file.mbl_no)}` : ''}`
+      : `<span class="muted">${x.count ? `on ${x.count} files — not sent automatically` : 'no file has this container yet'}</span>`}</li>`).join('')}</ul></div>` : ''}
+    <div class="actions">${only?.targets?.some((x) => x.file) ? '<button type="button" class="btn" data-a="route">✓ B/L containers here + send the rest to their files</button>' : ''}
+      ${only ? `<button type="button" class="btn ${only.targets?.some((x) => x.file) ? 'secondary' : ''}" data-a="only">Import only the B/L containers</button>` : ''}
       <button type="button" class="btn ${only ? 'secondary' : ''}" data-a="all">Import ${only ? 'everything' : 'anyway'}</button>
       <button type="button" class="btn secondary" data-a="">Cancel</button></div>`;
   document.body.appendChild(d);
@@ -1198,15 +1202,13 @@ document.querySelectorAll('form[data-pl-check]').forEach((form) => {
       if (r.ok) res = await r.json();
     } catch { res = { warnings: [] }; }
     if (btn) { btn.disabled = false; btn.textContent = label; }
-    form.querySelector('input[name=only_ctns]')?.remove();
+    form.querySelectorAll('input[data-pl-added]').forEach((h) => h.remove());
     if ((res.warnings || []).length) {
       const a = await gbPlAsk(res.warnings, res.only);
       if (!a) return;
-      if (a === 'only' && res.only) {
-        const h = document.createElement('input');
-        h.type = 'hidden'; h.name = 'only_ctns'; h.value = res.only.containers.join(',');
-        form.appendChild(h);
-      }
+      const hidden = (name, value) => { const h = document.createElement('input'); h.type = 'hidden'; h.name = name; h.value = value; h.dataset.plAdded = ''; form.appendChild(h); };
+      if ((a === 'only' || a === 'route') && res.only) hidden('only_ctns', res.only.containers.join(','));
+      if (a === 'route') hidden('route_rest', '1');
     }
     form.dataset.plOk = '1';
     form.classList.add('busy');
