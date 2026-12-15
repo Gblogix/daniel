@@ -186,6 +186,8 @@ function forUser(user, { db = store.db, now = new Date(), mine = false, owner = 
   }
   if (!shipmentId) items = items.concat(globalItems({ db }));
   items = items.concat(taskItems({ db, shipmentId, now }));
+  // Payables (vendors, agent credit notes, staff commissions): the owner's only — not on staff follow-ups.
+  if (user.role !== 'admin') items = items.filter((i) => !/:pay$/.test(i.key));
   if (area) items = items.filter((i) => i.area === area);
   if (mine) items = items.filter((i) => i.owner_id === user.id || (i.area === 'acct' && auth.canAccounting(user)) || (!i.shipment_id && i.task !== 'Task') || (!i.owner_id && user.role === 'admin'));
   if (owner) items = items.filter((i) => i.owner_id === owner);

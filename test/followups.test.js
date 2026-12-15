@@ -166,3 +166,13 @@ test('ETA unknown once the B/L is in', () => {
   S2.update(id, { eta: '2026-10-20' });
   assert.ok(!F2.forUser(admin, { shipmentId: id }).some((i) => i.key.endsWith(':eta_missing')));
 });
+
+test('payables overdue (commissions, vendors) show for the owner only, not on staff follow-ups', () => {
+  const s = S.find(S.create({ mode: 'FCL', hbl_no: 'PAYH0001', customer_id: ids.leepop }), null);
+  const ap = A.saveInvoice({ kind: 'AP', shipment_id: s.id, company_id: ids.leepop, due_date: '2026-01-05', lines: [{ description: 'Commission', amount: 150 }] });
+  const key = `i${ap.id ?? ap}:pay`;
+  const has = (u) => F.forUser(u, { db }).some((i) => i.key === key);
+  assert.ok(has(admin()), 'owner sees it');
+  const acct = db.get("SELECT * FROM users WHERE email = 'accounting@gblogix.com'");
+  assert.equal(has(acct), false, 'accounting staff do not');
+});

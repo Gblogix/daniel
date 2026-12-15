@@ -77,7 +77,9 @@ async function sendDailyDigests({ db = store.db, now = new Date(), force = false
     db.setSetting(key, date);
     // Payables (what we owe: vendors, agent credit notes, staff commissions) stay on the Follow-ups screen, not in the 7am email.
     // Files that arrived (ETA / ATA) more than 2 weeks ago are left out too — they stay on the Follow-ups screen.
-    const items = F.forUser(user, { db, now, mine: true }).filter((i) => !/:pay$/.test(i.key) && !staleEta(i.s, date));
+    // The owner (admin) still gets their accounting items (unpaid / unsent invoices); staff do not.
+    const items = F.forUser(user, { db, now, mine: true })
+      .filter((i) => !/:pay$/.test(i.key) && (!staleEta(i.s, date) || (user.role === 'admin' && i.area === 'acct')));
     if (!items.length) continue;
     const c = F.counts(items);
     await require('./notify').queueEmail({
