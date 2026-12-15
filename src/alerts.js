@@ -57,6 +57,14 @@ function digestHtml(user, items, date) {
     <p><a href="${config.baseUrl}/app?open=/followups">Open my follow-ups →</a></p></div>`;
 }
 
+/** ETA (actual arrival when known) more than 14 days before `date` (YYYY-MM-DD). */
+const STALE_DAYS = 14;
+function staleEta(s, date) {
+  const eta = s && String(s.ata || s.eta || '').slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(eta || '')) return false;
+  return Date.parse(`${date}T00:00:00Z`) - Date.parse(`${eta}T00:00:00Z`) > STALE_DAYS * 86400000;
+}
+
 /** 7am: one email per staff member with the follow-ups on their files (accounting items for accounting users). */
 async function sendDailyDigests({ db = store.db, now = new Date(), force = false } = {}) {
   const F = require('./followups');
@@ -68,7 +76,8 @@ async function sendDailyDigests({ db = store.db, now = new Date(), force = false
     if (!force && db.setting(key) === date) continue;
     db.setSetting(key, date);
     // Payables (what we owe: vendors, agent credit notes, staff commissions) stay on the Follow-ups screen, not in the 7am email.
-    const items = F.forUser(user, { db, now, mine: true }).filter((i) => !/:pay$/.test(i.key));
+    // Files that arrived (ETA / ATA) more than 2 weeks ago are left out too — they stay on the Follow-ups screen.
+    const items = F.forUser(user, { db, now, mine: true }).filter((i) => !/:pay$/.test(i.key) && !staleEta(i.s, date));
     if (!items.length) continue;
     const c = F.counts(items);
     await require('./notify').queueEmail({
@@ -123,4 +132,4 @@ function start() {
   return setInterval(tick, 15 * 60000);
 }
 
-module.exports = { lfdDigest, sendDigest, sendDailyDigests, sendCustomerReports, start, officeNow };
+module.exports = { staleEta, lfdDigest, sendDigest, sendDailyDigests, sendCustomerReports, start, officeNow };

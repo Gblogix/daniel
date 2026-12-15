@@ -125,6 +125,13 @@ test('heads-up digests to staff and scheduled reports to customers', async () =>
   const mail = db.get("SELECT * FROM emails WHERE kind = 'DAILY_DIGEST' ORDER BY id DESC LIMIT 1");
   assert.match(mail.subject, /critical · .* high · .* follow-ups/);
   assert.equal(await sendDailyDigests(), 0, 'once a day');
+  const { staleEta } = require('../src/alerts');
+  assert.equal(staleEta({ eta: '2026-12-01' }, '2026-12-15'), false, '14 days: still in');
+  assert.equal(staleEta({ eta: '2026-11-30' }, '2026-12-15'), true, '15 days: left out');
+  assert.equal(staleEta({ eta: '2026-11-01', ata: '2026-12-10' }, '2026-12-15'), false, 'actual arrival counts');
+  assert.equal(staleEta({ eta: '2027-01-20' }, '2026-12-15'), false);
+  assert.equal(staleEta({}, '2026-12-15'), false);
+  assert.equal(staleEta(null, '2026-12-15'), false);
   db.run("UPDATE companies SET report_frequency = 'daily', report_emails = 'ops@leepop.example' WHERE id = ?", ids.leepop);
   assert.equal(await sendCustomerReports({ force: true }), 1);
   const rep = db.get("SELECT * FROM emails WHERE kind = 'CUSTOMER_REPORT' ORDER BY id DESC LIMIT 1");
