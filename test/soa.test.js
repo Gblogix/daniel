@@ -62,6 +62,13 @@ test('statement renders as a document and an Excel workbook', async () => {
   const html = I.statementHtml(party, st);
   assert.match(html, /STATEMENT OF ACCOUNT/);
   assert.match(html, /BALANCE DUE TO/);
+  // Each D/N / C/N / invoice on the statement follows the summary, one per page; vendor bills (AP) do not.
+  const docs = st.items.filter((i) => ['AR', 'DN'].includes(i.kind));
+  assert.ok(docs.length >= 1);
+  assert.equal((html.match(/<section class="soa-detail">/g) || []).length, docs.length);
+  for (const i of docs) assert.ok(html.includes(i.number), i.number);
+  assert.ok(html.indexOf('BALANCE DUE TO') < html.indexOf('soa-detail">'), 'summary first');
+  assert.doesNotMatch(I.statementHtml(party, st, { details: false }), /soa-detail">/);
   const buf = await I.statementWorkbook(party, st);
   assert.ok(buf.length > 1000);
 });

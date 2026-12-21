@@ -101,8 +101,25 @@ function summarize(r) {
 }
 
 // ---------- statements of account ----------
-function statementHtml(party, st) {
-  return statementOfAccount({ company: company.get(), party, st });
+/**
+ * The statement, followed by each invoice / D/N / C/N on it (one per page, portrait) so the party can check every
+ * item. Vendor bills (AP) have no document of ours and are listed on the summary only.
+ */
+function statementHtml(party, st, { details = true } = {}) {
+  const html = statementOfAccount({ company: company.get(), party, st });
+  if (!details) return html;
+  const bodyOf = (h) => (/<body[^>]*>([\s\S]*)<\/body>/i.exec(h) || [])[1] || '';
+  const pages = st.items.filter((i) => INVOICE_GENERATORS[i.kind]).map((i) => {
+    const inv = A.getInvoice(i.id);
+    if (!inv) return '';
+    try { return `<section class="soa-detail">${bodyOf(renderInvoice(inv, inv.prepared_by))}</section>`; } catch { return ''; }
+  }).filter(Boolean);
+  if (!pages.length) return html;
+  const css = `<style>@page detail { size: letter portrait; margin: 10mm; }
+    .soa-detail { page: detail; break-before: page; page-break-before: always; }
+    @media screen { .soa-detail { border-top: 2px dashed #999; margin-top: 28px; padding-top: 18px; } }</style>`;
+  // Function replacers: a "$" in an invoice (US$, memo text) must not be read as a replacement pattern.
+  return html.replace('</head>', () => `${css}</head>`).replace(/<\/body>/i, () => `${pages.join('')}</body>`);
 }
 
 const BASIS_LABEL = { invoice: 'Invoice date', eta: 'ETA', due: 'Due date' };
