@@ -39,7 +39,11 @@
       <tr><th><%= s.mode === 'AIR' ? 'HAWB' : 'HBL' %></th><td class="mono"><%= s.hbl_no || '—' %></td></tr>
       <tr><th><%= s.mode === 'AIR' ? 'Flight' : 'Vessel / Voyage' %></th><td><%= s.mode === 'AIR' ? (s.flight_no || '—') : [s.vessel, s.voyage].filter(Boolean).join(' / ') || '—' %></td></tr>
       <tr><th>Route</th><td><%= s.pol || '?' %> → <%= s.pod || '?' %><%= s.place_of_delivery ? ` → ${s.place_of_delivery}` : '' %></td></tr>
-      <tr><th>ETD / ETA</th><td><%= s.etd || 'TBA' %> / <b><%= s.eta || 'TBA' %></b></td></tr>
+      <tr><th>ETD / ETA</th><td><%= s.etd || 'TBA' %> / <b><%= s.eta || 'TBA' %></b>
+        <% if (locals.agentEdits) { %><details class="small" style="margin-top:4px"><summary>✎ Correct ETD / ETA</summary>
+          <form method="post" action="/shipments/<%= s.id %>/agent-eta" class="actions" style="margin-top:6px"><input type="hidden" name="_csrf" value="<%= csrf %>">
+            <label class="small">ETD <input type="date" name="etd" value="<%= s.etd || '' %>"></label> <label class="small">ETA <input type="date" name="eta" value="<%= s.eta || '' %>"></label>
+            <button class="btn small">Save</button></form></details><% } %></td></tr>
       <tr><th>Cargo</th><td><%= s.packages ? `${fmtNum(s.packages)} ${s.package_unit || ''}` : '—' %> · <%= s.weight_kg ? `${fmtNum(s.weight_kg, 2)} KG (${fmtNum(s.weight_kg * 2.20462, 2)} LBS)` : '—' %> · <%= s.cbm ? `${s.cbm} CBM (${fmtNum(s.cbm * 35.3147, 2)} FT³)` : '—' %></td></tr>
       <tr><th>A/N</th><td><%= s.an_sent_at ? `Issued ${fmtDate(s.an_sent_at)}` : 'Not yet issued' %></td></tr>
     </table>
@@ -76,14 +80,16 @@
   </table></div><% } %>
 </div>
 
+<% if (locals.agentEdits && !(locals.loadPlan && loadPlan.any)) { %><div class="card" id="loading-plan"><h2>Container load plan (CLP)</h2>
+  <p class="muted small">No load plan on this file yet.</p><a class="btn small" href="/shipments/<%= s.id %>/loading">⬆ Upload / edit the CLP</a></div><% } %>
 <% if (locals.loadPlan && loadPlan.any) { %><div class="card" id="loading-plan">
-  <h2>Loading plan — pallets by container</h2>
+  <h2>Loading plan — pallets by container<% if (locals.agentEdits) { %> <a class="btn secondary small" href="/shipments/<%= s.id %>/loading" style="float:right">✎ Edit the CLP</a><% } %></h2>
   <p class="muted small" style="margin-top:-6px">Order 1 is at the nose of the container (loaded first); the last pallet is at the doors. Type a SKU or UPC to see where it is.</p>
   <%- include('../partials/loading-plan', { s, plan: loadPlan, editable: false, compact: false }) %></div><% } %>
 
 <div class="grid g2" style="align-items:start">
   <div class="card"><h2>Document info</h2>
-    <% if (!docs.length) { %><p class="muted small">No documents shared yet.</p><% } else { const NAMES = { AN: 'Arrival notice', DO: 'Delivery order', HBL: 'House B/L', MBL: 'Master B/L', PL: 'Packing list', CI: 'Commercial invoice', ISF: 'ISF', AWB: 'Air waybill', ATME: 'Authority to make entry', POD: 'Proof of delivery' }; %>
+    <% if (!docs.length) { %><p class="muted small">No documents shared yet.</p><% } else { const NAMES = { AN: 'Arrival notice', DO: 'Delivery order', HBL: 'House B/L', MBL: 'Master B/L', PL: 'Packing list', CI: 'Commercial invoice', ISF: 'ISF', AWB: 'Air waybill', ATME: 'Authority to make entry', POD: 'Proof of delivery', CLP: 'Container load plan', CIPL: 'C/I + P/L' }; %>
     <div class="tablewrap"><table class="t"><thead><tr><th>Name</th><th>Type</th><th>Date</th><th>Action</th></tr></thead>
       <% docs.forEach((d) => { %><tr><td class="small"><%= d.filename %></td><td class="small"><%= NAMES[d.doc_type] || d.doc_type %></td><td class="nowrap small"><%= fmtDate(d.created_at) %></td>
         <td class="nowrap"><a class="btn secondary small" href="/documents/<%= d.id %>" target="_blank" title="View">👁</a> <a class="btn secondary small" href="/documents/<%= d.id %>?download" title="Download">⬇</a></td></tr><% }) %>

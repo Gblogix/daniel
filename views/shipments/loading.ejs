@@ -4,6 +4,9 @@
     — which pallets are in which container, in loading order (1 = at the nose, loaded first), and the goods on each pallet.</div></div>
   <a class="btn secondary" href="/shipments/<%= s.id %>" target="_self">← Back to the file</a></div>
 <% if (!plan.any) { %><div class="card"><p>No pallet / container details yet.</p>
-  <p class="muted small">They come from the packing list: upload the shipper's P/L Excel with <b>Container</b>, <b>Pallet no.</b>, <b>SKU</b> and <b>UPC</b> columns (Documents › PL) — or type them in the file's <b>P/L</b> tab.</p></div>
+  <% if (user.role === 'agent') { %><p class="muted small">Upload the container load plan (CLP) as Excel: one row per pallet / product with <b>Container</b>, <b>Load order</b>, <b>Pallet no.</b>, <b>SKU</b>, <b>UPC</b>, quantity and cartons — the <a href="/loading-template.xlsx">blank template</a> shows the columns.</p>
+  <% } else { %><p class="muted small">They come from the packing list: upload the shipper's P/L Excel with <b>Container</b>, <b>Pallet no.</b>, <b>SKU</b> and <b>UPC</b> columns (Documents › PL) — or type them in the file's <b>P/L</b> tab.</p><% } %>
+  <% if (editable) { %><form method="post" action="/shipments/<%= s.id %>/loading/import?_csrf=<%= csrf %>" enctype="multipart/form-data" class="actions" data-pl-check="/shipments/<%= s.id %>/pl-check?_csrf=<%= csrf %>" data-pl-kind="loadplan">
+    <input type="file" name="file" accept=".xlsx" required aria-label="Loading plan Excel"><button class="btn small">⬆ Upload loading plan (Excel)</button></form><% } %></div>
 <% } else { %><div class="card"><%- include('../partials/loading-plan', { s, plan, editable }) %></div><% } %>
 <%- include('../partials/foot') %>

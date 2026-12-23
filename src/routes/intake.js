@@ -19,7 +19,9 @@ const { extractFile, mergeExtractions } = require('../extract');
 const router = express.Router();
 // CIPL: commercial invoice + packing list in one file (Excel tabs or PDF pages) — split and typed automatically.
 // MAWB / HAWB: air waybills by role (AWB = older form field, read either way).
-const SLOTS = ['MBL', 'HBL', 'MAWB', 'HAWB', 'PL', 'CI', 'CIPL', 'ISF', 'AWB', 'OTHER'];
+// CLP: container load plan (read like a packing list: container → pallet → goods). DN: the agent's debit / credit note
+// to us — it goes straight to accounting (Vendor bills, to book), not into the document intake.
+const SLOTS = ['MBL', 'HBL', 'MAWB', 'HAWB', 'PL', 'CI', 'CIPL', 'CLP', 'ISF', 'AWB', 'DN', 'OTHER'];
 const ALLOWED = /\.(pdf|xlsx|csv|txt|jpe?g|png)$/i;
 const upload = multer({
   dest: path.join(config.uploadDir, 'intake'),
@@ -35,8 +37,11 @@ router.get('/portal', canUpload, (req, res) => {
     ? store.db.all('SELECT i.*, s.ref_no FROM intakes i LEFT JOIN shipments s ON s.id = i.shipment_id WHERE i.agent_id = ? OR i.uploaded_by = ? ORDER BY i.id DESC LIMIT 50', req.user.company_id, req.user.id)
     : store.db.all('SELECT i.*, s.ref_no FROM intakes i LEFT JOIN shipments s ON s.id = i.shipment_id WHERE i.uploaded_by = ? ORDER BY i.id DESC LIMIT 50', req.user.id);
   for (const i of mine) i.docs = store.db.all('SELECT id, doc_type, filename FROM documents WHERE intake_id = ?', i.id);
+  // D/N the agent sent: name, date, file and whether we have booked it — no amounts or our accounting.
+  const notes = req.user.role === 'agent' ? store.db.all(`SELECT d.id, d.filename, d.created_at, d.invoice_id, s.ref_no FROM documents d LEFT JOIN shipments s ON s.id = d.shipment_id
+    WHERE d.doc_type = 'VINV' AND d.uploaded_by = ? ORDER BY d.id DESC LIMIT 50`, req.user.id) : [];
   const agents = store.db.all(`SELECT id, name FROM companies WHERE ${PT.sql('agent')} ORDER BY name`);
-  res.render('portal', { title: 'Document upload', mine, slots: SLOTS, agents });
+  res.render('portal', { title: 'Document upload', mine, notes, slots: SLOTS, agents });
 });
 
 router.post('/portal/upload', canUpload, uploadFields, auth.checkCsrf, async (req, res) => {
@@ -46,10 +51,39 @@ router.post('/portal/upload', canUpload, uploadFields, auth.checkCsrf, async (re
     return res.redirect('/portal');
   }
   const agentId = req.user.role === 'agent' ? req.user.company_id : Number(req.body.agent_id) || null;
-  const intakeId = await processUpload(files, { userId: req.user.id, agentId, note: req.body.note });
-  req.session.flash = { type: 'ok', msg: `Thank you — ${files.length} document(s) received (intake #${intakeId}). Our team has been notified.` };
-  res.redirect(auth.INTERNAL.includes(req.user.role) ? `/intakes/${intakeId}` : '/portal');
+  const notes = files.filter((f) => f.slot === 'DN');
+  const docs = files.filter((f) => f.slot !== 'DN');
+  if (notes.length) await receiveNotes(notes, { userId: req.user.id, agentId, note: req.body.note });
+  const intakeId = docs.length ? await processUpload(docs, { userId: req.user.id, agentId, note: req.body.note }) : null;
+  const parts = [notes.length && `${notes.length} D/N sent to our accounting`, intakeId && `${docs.length} document(s) received (intake #${intakeId})`].filter(Boolean);
+  req.session.flash = { type: 'ok', msg: `Thank you — ${parts.join(' · ')}. Our team has been notified.` };
+  res.redirect(auth.INTERNAL.includes(req.user.role) && intakeId ? `/intakes/${intakeId}` : auth.INTERNAL.includes(req.user.role) && notes.length ? '/vendor-bills' : '/portal');
 });
+
+/** The agent's D/N / C/N → Vendor bills (read, matched to the file, waiting for accounting to book). Accounting is told. */
+async function receiveNotes(files, { userId, agentId, note, db = store.db }) {
+  const V = require('../vendorbills');
+  const got = [];
+  for (const f of files) {
+    const buffer = fs.readFileSync(f.path);
+    const id = await V.receive({ buffer, filename: f.originalname, mime: f.mimetype, companyId: agentId, userId, via: 'portal', db });
+    fs.rmSync(f.path, { force: true });
+    const d = V.get(id, db);
+    const s = d.shipment_id ? db.get('SELECT ref_no FROM shipments WHERE id = ?', d.shipment_id) : null;
+    got.push({ id, filename: f.originalname, number: d.ex.number, total: d.ex.total, ref: s?.ref_no });
+  }
+  const agent = agentId ? db.get('SELECT name FROM companies WHERE id = ?', agentId) : null;
+  const co = require('../company').get();
+  const esc = (v) => String(v ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  await notify.queueEmail({
+    kind: 'AGENT_DN', to: [co.accounting_email || config.company.email].filter(Boolean),
+    subject: `[D/N received] ${agent?.name || 'Agent'} — ${got.map((g) => g.number || g.filename).join(', ')}`,
+    html: `<p><b>${esc(agent?.name || 'An agent')}</b> sent ${got.length} D/N through the portal${note ? ` — note: ${esc(note)}` : ''}:</p>
+      <ul>${got.map((g) => `<li>${esc(g.number || g.filename)}${g.total != null ? ` — USD ${esc(Number(g.total).toFixed(2))}` : ''}${g.ref ? ` · file ${esc(g.ref)}` : ' · file not matched'}</li>`).join('')}</ul>
+      <p><a href="${config.baseUrl}/vendor-bills">Review &amp; book in Vendor bills →</a></p>`,
+  }, { db }).catch(() => {});
+  return got;
+}
 
 async function processUpload(files, { userId, agentId, note, db = store.db }) {
   const res = db.run('INSERT INTO intakes (uploaded_by, agent_id, note) VALUES (?, ?, ?)', userId, agentId, note || null);
@@ -57,7 +91,7 @@ async function processUpload(files, { userId, agentId, note, db = store.db }) {
   const perDoc = [];
   for (const f of files) {
     const buffer = fs.readFileSync(f.path);
-    const hint = f.slot === 'OTHER' || f.slot === 'CIPL' ? 'AUTO' : ['MAWB', 'HAWB'].includes(f.slot) ? 'AWB' : f.slot;
+    const hint = f.slot === 'OTHER' || f.slot === 'CIPL' ? 'AUTO' : ['MAWB', 'HAWB'].includes(f.slot) ? 'AWB' : f.slot === 'CLP' ? 'PL' : f.slot;
     const parts = await extractFile({ buffer, filename: f.originalname, mime: f.mimetype, docTypeHint: hint });
     for (const ex of parts) {
       // Put on the MAWB / HAWB line: the user said which one it is.

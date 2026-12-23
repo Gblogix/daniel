@@ -22,6 +22,7 @@ const partyLists = () => ({
 });
 const safeBack = (v) => (typeof v === 'string' && /^\/(?!\/)/.test(v) ? v : null);
 const flash = (req, type, msg) => { req.session.flash = { type, msg }; };
+const esc = (v) => String(v ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 // ---------- internal dashboard ----------
 router.get('/dashboard', auth.requireInternal, (req, res) => {
@@ -213,11 +214,20 @@ router.post('/shipments', auth.requirePerm('shipments_edit'), (req, res) => {
 // ---------- detail ----------
 // ---------- loading plan: containers → pallets in order → goods (SKU / UPC) ----------
 const P = require('../pallets');
-const canSeePlan = (req, s) => auth.INTERNAL.includes(req.user.role) || !require('../portal').hiddenFor(s.customer_id).has('pallets');
+const canSeePlan = (req, s) => auth.INTERNAL.includes(req.user.role) || req.user.role === 'agent' || !require('../portal').hiddenFor(s.customer_id).has('pallets');
+// Who may change a loading plan (CLP): staff with "Create / edit shipments", and the overseas agent on its own files.
+const agentOwns = (req, shipmentId) => req.user?.role === 'agent' && Boolean(shipmentId && S.find(Number(shipmentId), req.user));
+const canEditPlan = (req, shipmentId) => auth.can(req.user, 'shipments_edit') || agentOwns(req, shipmentId);
+function planEditor(req, res, next) {
+  if (!req.user) return res.redirect(`/login?next=${encodeURIComponent(req.originalUrl)}`);
+  const sid = req.path.startsWith('/pallets/') ? store.db.get('SELECT shipment_id FROM pallets WHERE id = ?', Number(req.params.id))?.shipment_id : req.params.id;
+  if (canEditPlan(req, sid)) return next();
+  return res.status(403).render('error', { title: 'Forbidden', message: 'You do not have permission to change this loading plan.' });
+}
 router.get('/shipments/:id/loading', auth.requireLogin, (req, res) => {
   const s = S.find(Number(req.params.id), req.user);
   if (!s || !canSeePlan(req, s)) return res.status(404).render('error', { title: 'Not found', message: 'Shipment not found.' });
-  res.render('shipments/loading', { title: `Loading plan · ${S.fileName(s)}`, s, plan: P.plan(s.id), editable: auth.can(req.user, 'shipments_edit') && !s.locked_at });
+  res.render('shipments/loading', { title: `Loading plan · ${S.fileName(s)}`, s, plan: P.plan(s.id), editable: canEditPlan(req, s.id) && !s.locked_at });
 });
 router.get('/shipments/:id/loading.xlsx', auth.requireLogin, async (req, res) => {
   const s = S.find(Number(req.params.id), req.user);
@@ -227,13 +237,13 @@ router.get('/shipments/:id/loading.xlsx', auth.requireLogin, async (req, res) =>
   res.set('Content-Disposition', `attachment; filename="Loading plan ${String(s.hbl_no || s.ref_no).replace(/[^\w-]+/g, '')}.xlsx"`);
   res.send(Buffer.from(buf));
 });
-router.get('/loading-template.xlsx', auth.requireInternal, async (req, res) => {
+router.get('/loading-template.xlsx', auth.requireRole(...auth.INTERNAL, 'agent'), async (req, res) => {
   res.set('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
   res.set('Content-Disposition', 'attachment; filename="Loading plan template.xlsx"');
   res.send(Buffer.from(await P.template()));
 });
 // Drag & drop on the plan: [{ container_no, ids: [...] }] in loading order.
-router.post('/shipments/:id/loading/order', auth.requirePerm('shipments_edit'), (req, res) => {
+router.post('/shipments/:id/loading/order', planEditor, (req, res) => {
   const id = Number(req.params.id);
   require('../locks').assertUnlocked(id);
   let layout = [];
@@ -245,7 +255,7 @@ router.post('/shipments/:id/loading/order', auth.requirePerm('shipments_edit'), 
 });
 // Asked by the page before a P/L / loading plan is imported: containers and pallet count against the B/L.
 // Answers { warnings: [...] }; staff confirm once and the real upload follows. Nothing is stored here.
-router.post('/shipments/:id/pl-check', auth.requirePerm('shipments_edit'), upload.array('files', 20), auth.checkCsrf, async (req, res) => {
+router.post('/shipments/:id/pl-check', planEditor, upload.array('files', 20), auth.checkCsrf, async (req, res) => {
   const id = Number(req.params.id);
   const C = require('../plCheck');
   try {
@@ -288,7 +298,7 @@ router.post('/shipments/:id/pl-check', auth.requirePerm('shipments_edit'), uploa
     res.json({ warnings: [] }); // a check that cannot read the file never blocks the upload itself
   } finally { for (const f of req.files || []) fs.rmSync(f.path, { force: true }); }
 });
-router.post('/shipments/:id/loading/import', auth.requirePerm('shipments_edit'), upload.single('file'), auth.checkCsrf, async (req, res) => {
+router.post('/shipments/:id/loading/import', planEditor, upload.single('file'), auth.checkCsrf, async (req, res) => {
   const id = Number(req.params.id);
   try {
     require('../locks').assertUnlocked(id);
@@ -302,14 +312,14 @@ router.post('/shipments/:id/loading/import', auth.requirePerm('shipments_edit'),
   } finally { if (req.file) fs.rmSync(req.file.path, { force: true }); }
   res.redirect(`/shipments/${id}/loading`);
 });
-router.post('/pallets/:id/move', auth.requirePerm('shipments_edit'), (req, res) => {
+router.post('/pallets/:id/move', planEditor, (req, res) => {
   const p = store.db.get('SELECT shipment_id FROM pallets WHERE id = ?', Number(req.params.id));
   if (!p) return res.status(404).end();
   require('../locks').assertUnlocked(p.shipment_id);
   P.move(Number(req.params.id), req.body.dir === 'up' ? 'up' : 'down');
   res.redirect(`/shipments/${p.shipment_id}/loading#pallet-${Number(req.params.id)}`);
 });
-router.post('/pallets/:id', auth.requirePerm('shipments_edit'), (req, res) => {
+router.post('/pallets/:id', planEditor, (req, res) => {
   const p = store.db.get('SELECT shipment_id FROM pallets WHERE id = ?', Number(req.params.id));
   if (!p) return res.status(404).end();
   require('../locks').assertUnlocked(p.shipment_id);
@@ -374,6 +384,7 @@ router.get('/shipments/:id', auth.requireLogin, (req, res) => {
   } : {};
   const portalHide = internal ? null : require('../portal').hiddenFor(s.customer_id);
   res.locals.loadPlan = canSeePlan(req, s) ? P.plan(s.id) : null;
+  res.locals.agentEdits = !internal && agentOwns(req, s.id) && !s.locked_at && !s.blocked_at;
   res.render(view, { title: S.fileName(s), s, trackLink, tools, portalHide, newCustomer, nextActions, tr: S.tracking(s), docs, events, emails, trackEvents, invoices, profit, plLines, acctParties, outgoing, vendorPending, autoSend: db.setting('auto_send_reviewed') === '1',
     codes: A.chargeItems(s.mode), billing: acct ? S.billingState(s) : null, trackingStatus: require('../tracking').status(), ...(internal ? partyLists() : {}) });
 });
@@ -383,7 +394,8 @@ function docFilter(user) {
   if (user.role === 'customer') return 'AND customer_visible = 1';
   if (user.role === 'broker') return "AND doc_type IN ('AN','HBL','MBL','PL','CI','ISF','ATME','AWB')";
   if (user.role === 'trucker') return "AND doc_type IN ('DO','PL')";
-  if (user.role === 'agent') return "AND source = 'upload'";
+  // Overseas agent: what it sent us, plus the C/I, P/L and loading plan (CLP) — never our A/N, D/O, ATME or other vendors' papers.
+  if (user.role === 'agent') return `AND (uploaded_by = ${Number(user.id)} OR doc_type IN ('CI', 'PL', 'CIPL', 'CLP'))`;
   return 'AND 0';
 }
 
@@ -409,6 +421,31 @@ router.post('/shipments/:id', auth.requirePerm('shipments_edit'), async (req, re
   if (changes.some((c) => c.field === 'mbl_no') || !cur?.eta || !cur?.tracking_checked_at) require('../tracking').refreshSoon(id, { userId: req.user.id });
   const miss = S.missingRequired(S.find(id, null));
   flash(req, 'ok', `${changes.length ? `Saved (${changes.length} field${changes.length > 1 ? 's' : ''} changed)` : 'Saved'}${addedCustomer ? ` · ${addedCustomer} added to Parties as a new customer` : ''}${miss.length ? ` · still required: ${miss.join(', ')}` : ''}${ataClose(id, changes)}`);
+  res.redirect(`/shipments/${id}`);
+});
+
+// Overseas agent: corrects ETD / ETA on its own files (nothing else). Staff are told; the usual ETA follow-ups run.
+router.post('/shipments/:id/agent-eta', auth.requireRole('agent'), async (req, res) => {
+  const id = Number(req.params.id);
+  const s = S.find(id, req.user);
+  if (!s) return res.status(404).render('error', { title: 'Not found', message: 'Shipment not found.' });
+  if (s.locked_at || s.blocked_at) { flash(req, 'err', 'This file is closed — please email us the change'); return res.redirect(`/shipments/${id}`); }
+  const date = (v) => (/^\d{4}-\d{2}-\d{2}$/.test(String(v || '')) ? v : null);
+  const input = {};
+  for (const f of ['etd', 'eta']) if (f in req.body) input[f] = date(req.body[f]);
+  const changes = S.update(id, input);
+  if (changes.length) {
+    const what = changes.map((c) => `${c.field.toUpperCase()} ${c.from || 'TBA'} → ${c.to || 'TBA'}`).join(', ');
+    S.addEvent(id, 'AGENT_UPDATE', `${req.user.company_name || 'Agent'} updated ${what}`, { userId: req.user.id, customerVisible: false });
+    await notify.onShipmentChanged(id, changes, { userId: req.user.id });
+    const owner = store.db.get("SELECT COALESCE(NULLIF(u.mail_from, ''), u.email) AS e FROM users u WHERE u.id = ? AND u.active = 1 AND COALESCE(u.no_mail, 0) = 0", s.owner_id || 0)?.e;
+    await notify.queueEmail({
+      shipmentId: id, kind: 'AGENT_UPDATE', to: [...new Set([config.company.email, owner].filter(Boolean))],
+      subject: `[Agent update] ${s.ref_no} — ${what}`,
+      html: `<p><b>${esc(req.user.company_name || 'The agent')}</b> (${esc(req.user.name || req.user.email)}) changed <b>${esc(what)}</b> on file <a href="${config.baseUrl}/shipments/${id}">${esc(s.ref_no)}</a>.</p>`,
+    }).catch(() => {});
+  }
+  flash(req, 'ok', changes.length ? 'Thank you — the new schedule is saved and our team has been told' : 'No change');
   res.redirect(`/shipments/${id}`);
 });
 
@@ -748,14 +785,14 @@ router.get('/documents/:id', auth.requireLogin, (req, res) => {
   const d = store.db.get('SELECT * FROM documents WHERE id = ?', Number(req.params.id));
   if (!d) return res.status(404).render('error', { title: 'Not found', message: 'Document not found.' });
   const internal = auth.INTERNAL.includes(req.user.role);
-  if (auth.ACCOUNTING_DOCS.includes(d.doc_type) && !auth.canAccounting(req.user)) {
+  const ownUpload = req.user.role === 'agent' && d.uploaded_by === req.user.id; // e.g. the agent's own D/N, sent through the portal
+  if (auth.ACCOUNTING_DOCS.includes(d.doc_type) && !auth.canAccounting(req.user) && !ownUpload) {
     return res.status(403).render('error', { title: 'Forbidden', message: 'Accounting documents are limited to authorized staff.' });
   }
   if (!internal) {
     const s = d.shipment_id && S.find(d.shipment_id, req.user);
     const allowed = s && store.db.get(`SELECT 1 FROM documents WHERE id = ? ${docFilter(req.user)}`, d.id);
-    const ownIntake = req.user.role === 'agent' && d.uploaded_by === req.user.id;
-    if (!allowed && !ownIntake) return res.status(403).render('error', { title: 'Forbidden', message: 'You do not have access to this document.' });
+    if (!allowed && !ownUpload) return res.status(403).render('error', { title: 'Forbidden', message: 'You do not have access to this document.' });
   }
   if (!d.stored_path || !fs.existsSync(d.stored_path)) return res.status(404).render('error', { title: 'Missing file', message: 'The file is no longer available.' });
   const inline = /^(application\/pdf|image\/|text\/html)/.test(d.mime || '');

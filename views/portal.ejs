@@ -10,9 +10,9 @@
         <div class="field"><label>Overseas agent</label><select name="agent_id"><option value="">—</option><% agents.forEach((a) => { %><option value="<%= a.id %>"><%= a.name %></option><% }) %></select></div>
       <% } %>
       <div class="dropzone">
-        <% const labels = { MBL: 'Master B/L', HBL: 'House B/L', PL: 'Packing list', CI: 'Commercial invoice', CIPL: 'C/I + P/L in one file (Excel tabs or PDF)', ISF: 'ISF', MAWB: 'Master AWB (MAWB) — air', HAWB: 'House AWB (HAWB) — air', AWB: 'Air waybill — not sure which', OTHER: 'Other / auto-detect' }; %>
+        <% const labels = { MBL: 'Master B/L', HBL: 'House B/L', PL: 'Packing list', CI: 'Commercial invoice', CIPL: 'C/I + P/L in one file (Excel tabs or PDF)', CLP: 'Container load plan (CLP)', DN: 'Debit / credit note (D/N, C/N) to GlobalBridge', ISF: 'ISF', MAWB: 'Master AWB (MAWB) — air', HAWB: 'House AWB (HAWB) — air', AWB: 'Air waybill — not sure which', OTHER: 'Other / auto-detect' }; %>
         <% slots.filter((x) => x !== 'AWB').forEach((slot) => { %>
-          <div class="slot"><label for="u_<%= slot %>"><%= labels[slot] %><% if (slot === 'CIPL') { %><br><span class="small muted" style="font-weight:400">합본 파일 — split by tab / page title</span><% } %><% if (['PL', 'CI', 'CIPL'].includes(slot)) { %><br><span class="small muted" style="font-weight:400">여러 개 가능 (invoice / buyer별)</span><% } %></label>
+          <div class="slot"><label for="u_<%= slot %>"><%= labels[slot] %><% if (slot === 'CIPL') { %><br><span class="small muted" style="font-weight:400">합본 파일 — split by tab / page title</span><% } %><% if (slot === 'DN') { %><br><span class="small muted" style="font-weight:400">저희 회계팀으로 바로 전달됩니다</span><% } %><% if (['PL', 'CI', 'CIPL', 'CLP', 'DN'].includes(slot)) { %><br><span class="small muted" style="font-weight:400">여러 개 가능 (invoice / buyer별)</span><% } %></label>
             <input id="u_<%= slot %>" type="file" name="<%= slot %>" accept=".pdf,.xlsx,.csv,.txt,.jpg,.jpeg,.png" multiple></div>
         <% }) %>
       </div>
@@ -29,6 +29,12 @@
           <span class="small"><%= i.docs.map((d) => d.doc_type).join(', ') %></span><br><span class="when"><%= fmtDateTime(i.created_at) %> UTC</span></li>
       <% }) %>
     </ul>
+    <% if (locals.notes && notes.length) { %>
+    <h2 style="margin-top:16px">D/N sent to us</h2>
+    <ul class="timeline"><% notes.forEach((d) => { %>
+      <li><a href="/documents/<%= d.id %>" target="_blank"><%= d.filename %></a> <span class="badge <%= d.invoice_id ? 'paid' : 'PENDING' %>"><%= d.invoice_id ? 'Booked' : 'Received' %></span><%= d.ref_no ? ` → ${d.ref_no}` : '' %><br>
+        <span class="when"><%= fmtDateTime(d.created_at) %> UTC</span></li>
+    <% }) %></ul><% } %>
   </div>
 </div>
 <%- include('partials/foot') %>
