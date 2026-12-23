@@ -90,7 +90,8 @@ test('agent: corrects ETD / ETA on its own file only; staff are told', async () 
   assert.ok(db.get("SELECT 1 FROM emails WHERE kind = 'AGENT_UPDATE' AND shipment_id = ?", sid));
   const bad = await a.post(`/shipments/${other()}/agent-eta`, new URLSearchParams({ eta: '2027-02-01' }), `/shipments/${sid}`);
   assert.equal(bad.status, 404);
-  assert.equal((await a(`/shipments/${sid}`)).status, 200);
+  const page = await (await a(`/shipments/${sid}`)).text(); assert.match(page, /Your updates to GlobalBridge/); assert.match(page, /Save schedule/);
+  assert.match(await (await a('/shipments')).text(), /✎ ETA/);
 });
 
 test('agent: uploads the loading plan (CLP) on its own file, not on others', async () => {

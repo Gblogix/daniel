@@ -8,5 +8,9 @@
   <% } else { %><p class="muted small">They come from the packing list: upload the shipper's P/L Excel with <b>Container</b>, <b>Pallet no.</b>, <b>SKU</b> and <b>UPC</b> columns (Documents › PL) — or type them in the file's <b>P/L</b> tab.</p><% } %>
   <% if (editable) { %><form method="post" action="/shipments/<%= s.id %>/loading/import?_csrf=<%= csrf %>" enctype="multipart/form-data" class="actions" data-pl-check="/shipments/<%= s.id %>/pl-check?_csrf=<%= csrf %>" data-pl-kind="loadplan">
     <input type="file" name="file" accept=".xlsx" required aria-label="Loading plan Excel"><button class="btn small">⬆ Upload loading plan (Excel)</button></form><% } %></div>
+  <% if (user.role === 'agent' && s.items.length) { %><div class="card"><h2>Packing list on this file (<%= s.items.length %> line<%= s.items.length === 1 ? '' : 's' %>)</h2>
+    <div class="tablewrap"><table class="t"><thead><tr><th>Container</th><th>Pallet</th><th>PO</th><th>UPC</th><th>SKU</th><th>Description</th><th class="right">Qty</th><th class="right">Pkgs</th><th class="right">KG</th></tr></thead>
+    <% s.items.forEach((i) => { %><tr><td class="mono"><%= i.container_no || '' %></td><td><%= i.pallet_no || '' %></td><td><%= i.po_no || '' %></td><td class="mono"><%= i.upc || '' %></td><td class="mono"><%= i.sku || '' %></td><td><%= i.description %></td><td class="right"><%= fmtNum(i.quantity) %> <%= i.unit || '' %></td><td class="right"><%= fmtNum(i.packages) %></td><td class="right"><%= fmtNum(i.weight_kg, 1) %></td></tr><% }) %>
+    </table></div></div><% } %>
 <% } else { %><div class="card"><%- include('../partials/loading-plan', { s, plan, editable }) %></div><% } %>
 <%- include('../partials/foot') %>

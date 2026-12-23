@@ -12,6 +12,22 @@
   </div>
 </div>
 
+<% if (user.role === 'agent') { %><div class="card" id="agent-update" style="border-left:4px solid var(--blue, #1d4ed8)">
+  <h2>Your updates to GlobalBridge</h2>
+  <div class="grid g2" style="align-items:start;gap:18px">
+    <div><h3 style="margin-top:0">Schedule (ETD / ETA)</h3>
+      <% if (locals.agentEdits) { %><form method="post" action="/shipments/<%= s.id %>/agent-eta" class="actions" style="flex-wrap:wrap;gap:8px;align-items:end"><input type="hidden" name="_csrf" value="<%= csrf %>">
+        <div class="field" style="margin:0"><label for="ag_etd">ETD</label><input id="ag_etd" type="date" name="etd" value="<%= s.etd || '' %>"></div>
+        <div class="field" style="margin:0"><label for="ag_eta">ETA</label><input id="ag_eta" type="date" name="eta" value="<%= s.eta || '' %>"></div>
+        <button class="btn small">Save schedule</button></form>
+        <p class="muted small" style="margin:6px 0 0">Our team is emailed when you change it.</p>
+      <% } else { %><p class="small">ETD <b><%= s.etd || 'TBA' %></b> · ETA <b><%= s.eta || 'TBA' %></b></p><p class="muted small">This file is closed — please email us any change.</p><% } %></div>
+    <div><h3 style="margin-top:0">Container load plan (CLP) / packing list</h3>
+      <p class="small" style="margin:0 0 8px"><%= locals.loadPlan && loadPlan.any ? `${loadPlan.containers.reduce((a, c) => a + c.total.pallets, 0)} pallet(s) planned` : 'No load plan yet' %> · <%= s.items.length %> P/L line(s)</p>
+      <a class="btn small" href="/shipments/<%= s.id %>/loading"><%= locals.agentEdits ? '✎ View / edit the CLP' : 'View the CLP' %></a>
+      <a class="btn secondary small" href="#packing-list">See the P/L below</a>
+      <a class="btn secondary small" href="/portal">⬆ Upload D/N, C/I, P/L</a></div>
+  </div></div><% } %>
 <% const step = S.customerStep(s); %>
 <div class="card cstep-big"><span class="ico"><%= step.icon %></span><div><b><%= step.text %></b>
   <% if (s.delivery_request_at && !s.delivery_request_done) { %><div class="small muted">Your delivery request for <%= s.delivery_request_date %> <%= s.delivery_request_time || '' %> was received — we will confirm.</div><% } %></div></div>
@@ -39,11 +55,7 @@
       <tr><th><%= s.mode === 'AIR' ? 'HAWB' : 'HBL' %></th><td class="mono"><%= s.hbl_no || '—' %></td></tr>
       <tr><th><%= s.mode === 'AIR' ? 'Flight' : 'Vessel / Voyage' %></th><td><%= s.mode === 'AIR' ? (s.flight_no || '—') : [s.vessel, s.voyage].filter(Boolean).join(' / ') || '—' %></td></tr>
       <tr><th>Route</th><td><%= s.pol || '?' %> → <%= s.pod || '?' %><%= s.place_of_delivery ? ` → ${s.place_of_delivery}` : '' %></td></tr>
-      <tr><th>ETD / ETA</th><td><%= s.etd || 'TBA' %> / <b><%= s.eta || 'TBA' %></b>
-        <% if (locals.agentEdits) { %><details class="small" style="margin-top:4px"><summary>✎ Correct ETD / ETA</summary>
-          <form method="post" action="/shipments/<%= s.id %>/agent-eta" class="actions" style="margin-top:6px"><input type="hidden" name="_csrf" value="<%= csrf %>">
-            <label class="small">ETD <input type="date" name="etd" value="<%= s.etd || '' %>"></label> <label class="small">ETA <input type="date" name="eta" value="<%= s.eta || '' %>"></label>
-            <button class="btn small">Save</button></form></details><% } %></td></tr>
+      <tr><th>ETD / ETA</th><td><%= s.etd || 'TBA' %> / <b><%= s.eta || 'TBA' %></b></td></tr>
       <tr><th>Cargo</th><td><%= s.packages ? `${fmtNum(s.packages)} ${s.package_unit || ''}` : '—' %> · <%= s.weight_kg ? `${fmtNum(s.weight_kg, 2)} KG (${fmtNum(s.weight_kg * 2.20462, 2)} LBS)` : '—' %> · <%= s.cbm ? `${s.cbm} CBM (${fmtNum(s.cbm * 35.3147, 2)} FT³)` : '—' %></td></tr>
       <tr><th>A/N</th><td><%= s.an_sent_at ? `Issued ${fmtDate(s.an_sent_at)}` : 'Not yet issued' %></td></tr>
     </table>
@@ -71,7 +83,7 @@
   </div>
 </div>
 
-<div class="card">
+<div class="card" id="packing-list">
   <h2>What's inside (packing list)</h2>
   <% if (!s.items.length) { %><p class="muted small">Packing list details will appear once received.</p><% } else { %>
   <div class="tablewrap"><table class="t">
@@ -80,8 +92,6 @@
   </table></div><% } %>
 </div>
 
-<% if (locals.agentEdits && !(locals.loadPlan && loadPlan.any)) { %><div class="card" id="loading-plan"><h2>Container load plan (CLP)</h2>
-  <p class="muted small">No load plan on this file yet.</p><a class="btn small" href="/shipments/<%= s.id %>/loading">⬆ Upload / edit the CLP</a></div><% } %>
 <% if (locals.loadPlan && loadPlan.any) { %><div class="card" id="loading-plan">
   <h2>Loading plan — pallets by container<% if (locals.agentEdits) { %> <a class="btn secondary small" href="/shipments/<%= s.id %>/loading" style="float:right">✎ Edit the CLP</a><% } %></h2>
   <p class="muted small" style="margin-top:-6px">Order 1 is at the nose of the container (loaded first); the last pallet is at the doors. Type a SKU or UPC to see where it is.</p>
