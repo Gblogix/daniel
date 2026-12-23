@@ -50,10 +50,15 @@ function subjectLine(s, kind) {
   return parts.join(' // ');
 }
 
+const mailList = (v) => String(v || '').split(/[,;\s]+/).map((e) => e.trim()).filter((e) => /.+@.+\..+/.test(e));
 function recipients(companyId, db = store.db) {
   if (!companyId) return [];
-  const c = db.get('SELECT emails FROM companies WHERE id = ?', companyId);
-  return (c?.emails || '').split(/[,;\s]+/).map((e) => e.trim()).filter((e) => /.+@.+\..+/.test(e));
+  return mailList(db.get('SELECT emails FROM companies WHERE id = ?', companyId)?.emails);
+}
+/** The party's standing CC list (Parties → CC emails). */
+function ccRecipients(companyId, db = store.db) {
+  if (!companyId) return [];
+  return mailList(db.get('SELECT cc_emails FROM companies WHERE id = ?', companyId)?.cc_emails);
 }
 
 function generatedDir() {
@@ -240,7 +245,7 @@ async function sendBrokerPacket(shipmentId, { db = store.db, userId = null } = {
   const extra = s.mode === 'AIR' ? [await generateDocument(s.id, 'ATME', { db, userId })] : [];
   const docs = [an, ...extra, ...latestDocs(s.id, ['HBL', 'MBL', 'PL', 'CI', 'ISF'], db)];
   const id = await queueEmail({
-    shipmentId: s.id, kind: 'BROKER_PACKET', to, subject: subjectLine(s, 'A/N'),
+    shipmentId: s.id, kind: 'BROKER_PACKET', to, cc: ccRecipients(s.broker_id, db), subject: subjectLine(s, 'A/N'),
     html: summaryHtml(s, `Dear ${esc(s.broker_name)},<br>Please find attached the arrival notice${extra.length ? ', authority to make entry' : ''} and shipping documents (${docs.map((d) => d.doc_type).join(', ')}) for customs clearance.`),
     documents: docs,
   }, { db });
@@ -255,7 +260,7 @@ async function sendCustomerUpdate(shipmentId, reason, { db = store.db, userId = 
   if (!to.length) { S.addEvent(s.id, 'NOTICE_SKIPPED', 'Customer update not sent: no customer email on file', { db, customerVisible: false }); return null; }
   const docs = attachAN ? latestDocs(s.id, ['AN'], db) : [];
   return queueEmail({
-    shipmentId: s.id, kind: 'CUSTOMER_UPDATE', to, subject: subjectLine(s, reason),
+    shipmentId: s.id, kind: 'CUSTOMER_UPDATE', to, cc: ccRecipients(s.customer_id, db), subject: subjectLine(s, reason),
     html: summaryHtml(s, `Dear ${esc(s.customer_name)},<br>${esc(reason)} for your shipment ${esc(s.ref_no)}.`), documents: docs,
   }, { db });
 }
@@ -270,7 +275,7 @@ async function sendDeliveryOrder(shipmentId, { db = store.db, userId = null } = 
   // Air pickups need the ATME with the D/O (terminal / CES release).
   const atme = s.mode === 'AIR' ? (latestDocs(s.id, ['ATME'], db)[0] || await generateDocument(s.id, 'ATME', { db, userId })) : null;
   const id = await queueEmail({
-    shipmentId: s.id, kind: 'DELIVERY_ORDER', to, subject: subjectLine(s, 'D/O'),
+    shipmentId: s.id, kind: 'DELIVERY_ORDER', to, cc: ccRecipients(s.trucker_id, db), subject: subjectLine(s, 'D/O'),
     html: summaryHtml(s, `Dear ${esc(s.trucker_name)},<br>Please find attached the delivery order. Pick up at <b>${esc([s.cfs_location || s.pod, s.cfs_address].filter(Boolean).join(', '))}</b> and deliver to <b>${esc(s.delivery_address || '')}</b>.`),
     documents: atme ? [d, atme] : [d],
   }, { db });
@@ -287,7 +292,7 @@ async function sendTruckerEtaChange(shipmentId, eta, { db = store.db } = {}) {
   if (!to.length) return null;
   const md = (d) => (d ? `${Number(d.slice(5, 7))}/${Number(d.slice(8, 10))}` : 'TBA');
   return queueEmail({
-    shipmentId: s.id, kind: 'TRUCKER_ETA', to,
+    shipmentId: s.id, kind: 'TRUCKER_ETA', to, cc: ccRecipients(s.trucker_id, db),
     subject: subjectLine({ ...s, eta: null }, '').replace(/ \/\/ ETA TBA$/, '') + ` // ETA ${md(eta.from)} > ${md(eta.to)}`,
     html: `<p>Hello ${esc(s.trucker_name)} Team,</p><p>Please kindly note the vessel name &amp; ETA has been changed for this shipment. Current ETA is <b>${md(eta.to)}</b>${s.vessel ? ` (${esc(s.vessel)} ${esc(s.voyage || '')})` : ''}.</p>`,
   }, { db });
@@ -429,8 +434,11 @@ function composeDefaults(kind, shipmentId, { db = store.db } = {}) {
   const memo = REMEMBER[kind] && !own ? rememberedRecipients(s, kind, { db }) : null;
   const to = memo?.to.length ? memo.to : recipients(s[c.party], db);
   const greeting = rememberedGreeting(to, { db });
+  // The party's standing CC addresses are always copied (added to what was remembered, never twice, never also in To).
+  const toSet = new Set(to.map((a) => a.toLowerCase()));
+  const cc = [...new Map([...(memo?.cc || []), ...ccRecipients(s[c.party], db)].filter((a) => !toSet.has(a.toLowerCase())).map((a) => [a.toLowerCase(), a])).values()];
   return {
-    kind, label: c.label, s, to, cc: memo?.cc || [], bcc: memo?.bcc || [], remembered: memo?.from || null, greeting,
+    kind, label: c.label, s, to, cc, bcc: memo?.bcc || [], remembered: memo?.from || null, greeting,
     subject: subjectLine(s, c.subject), html: setGreeting(summaryHtml(s, c.intro(s)), greeting),
     generate: c.generate(s), docs: docs.map((d) => ({ ...d, checked: latest.includes(d.id) })), suggestions, partyMissing: !s[c.party] && !memo?.to.length,
   };
@@ -452,7 +460,7 @@ async function sendComposed({ kind, shipmentId, to, cc = [], bcc = [], replyTo =
   return id;
 }
 
-module.exports = { badAddresses, addressBook, senderFor, rememberedRecipients, rememberedGreeting, COMPOSE, composeDefaults, sendComposed,
+module.exports = { ccRecipients, badAddresses, addressBook, senderFor, rememberedRecipients, rememberedGreeting, COMPOSE, composeDefaults, sendComposed,
   docContext, storeGenerated, subjectLine, recipients, generateDocument, queueEmail, deliver, summaryHtml, deliveryProblem, lastEmailId,
   sendBrokerPacket, sendCustomerUpdate, sendDeliveryOrder, onDocumentsApplied, onShipmentChanged,
 };

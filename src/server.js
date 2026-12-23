@@ -187,6 +187,8 @@ if (require.main === module) {
       db.setSetting('pickup_locations_learned', '1');
       if (n) console.log(`Pickup locations: ${n} learned from earlier files`);
     }
+    // Owner-requested corrections (Air Premia LAX address, Navikara contacts): once each.
+    require('./dataFixes').runOnce({ db });
   }
   const linked = require('./masters').backfill();
   if (linked) console.log(`Masters: ${linked} file(s) grouped under their master B/L`);

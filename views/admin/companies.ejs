@@ -31,6 +31,7 @@
       <% }) %></div></div>
     <div class="field"><label>Country</label><input name="country" value="<%= c.country || '' %>" placeholder="US / KR / CN"></div>
     <div class="field"><label>Notice emails (comma separated)</label><input name="emails" value="<%= c.emails || '' %>"></div>
+    <div class="field"><label>CC emails (copied on notices to this party)</label><input name="cc_emails" value="<%= c.cc_emails || '' %>"></div>
     <div class="field"><label>Billing emails (invoices / D/N / SOA)</label><input name="billing_emails" value="<%= c.billing_emails || '' %>"></div>
     <div class="grid g2" style="gap:8px"><div class="field"><label>Payment terms (days)</label><input name="terms_days" type="number" value="<%= c.terms_days ?? '' %>"></div>
       <div class="field"><label>Short name (file names)</label><input name="short_name" value="<%= c.short_name || '' %>" placeholder="Unlockt"></div></div>

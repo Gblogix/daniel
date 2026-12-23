@@ -14,6 +14,8 @@ const config = require('./config');
 const { INVOICE_GENERATORS, invoiceFileName, statementOfAccount, esc } = require('./docs/templates');
 
 const money = (v) => Number(v || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+// The party's standing CC addresses (Parties → CC emails), minus any already in To.
+const ccFor = (companyId, to = []) => { const t = new Set(to.map((a) => a.toLowerCase())); return notify.ccRecipients(companyId).filter((a) => !t.has(a.toLowerCase())); };
 const emailsOf = (c) => String(c?.billing_emails || c?.company_emails || c?.emails || '').split(/[,;\s]+/).filter((e) => /.+@.+\..+/.test(e));
 
 function renderInvoice(inv, userId) {
@@ -67,7 +69,7 @@ async function send(ids, { userId = null, requireReview = true } = {}) {
     }
     const to = emailsOf(list[0]);
     await notify.queueEmail({
-      shipmentId: list.length === 1 ? list[0].shipment_id : null, kind: 'AR_INVOICE', to, subject: `Invoice - ${list[0].company_name}`,
+      shipmentId: list.length === 1 ? list[0].shipment_id : null, kind: 'AR_INVOICE', to, cc: ccFor(list[0].company_id, to), subject: `Invoice - ${list[0].company_name}`,
       html: `<p>Hello,</p><p>인보이스 전달 드립니다. / Please find attached the invoice(s) below.</p><ul>${lines.join('')}</ul>
         <p>Total USD ${money(list.reduce((a, i) => a + i.balance, 0))}</p>`,
       documents: docs,
@@ -82,7 +84,7 @@ async function send(ids, { userId = null, requireReview = true } = {}) {
     const refs = [...new Set([inv.agent_ref, inv.hbl_no, inv.mbl_no].filter(Boolean))].join(' // ');
     const cn = inv.total < 0;
     await notify.queueEmail({
-      shipmentId: inv.shipment_id, kind: 'DEBIT_NOTE', to,
+      shipmentId: inv.shipment_id, kind: 'DEBIT_NOTE', to, cc: ccFor(inv.company_id, to),
       subject: `[GLOBALBRIDGE] ${cn ? 'C/N' : 'D/N'} ${inv.number}${refs ? ` // ${refs}` : ''}`,
       html: `<p>Dear ${esc(inv.company_name)},</p><p>동 건 ${cn ? 'C/N' : 'D/N'} 전달 드립니다. / Please find attached our ${cn ? 'credit' : 'debit'} note <b>${esc(inv.number)}</b>
         (USD ${money(Math.abs(inv.total))}${cn ? ', due to you' : ''}).</p>`,
@@ -164,7 +166,7 @@ async function sendStatement(party, st, { userId = null, to = null } = {}) {
   const co = company.get();
   const t = st.totals;
   await notify.queueEmail({
-    kind: 'SOA', to: recipients, subject: `[GLOBALBRIDGE] Statement of Account — ${party.name} — ${st.asOf}`,
+    kind: 'SOA', to: recipients, cc: ccFor(party.id, recipients), subject: `[GLOBALBRIDGE] Statement of Account — ${party.name} — ${st.asOf}`,
     html: `<p>Dear ${esc(party.name)},</p><p>SOA 전달 드립니다. / Please find attached our statement of account (${st.items.length} item${st.items.length === 1 ? '' : 's'},
       by ${esc((BASIS_LABEL[st.basis] || 'invoice date').toLowerCase())}${st.from || st.to ? `, ${esc(st.from || '…')} – ${esc(st.to || '…')}` : ''}).</p>
       <p>Debit (due to ${esc(co.name)}): <b>USD ${money(t.debit)}</b><br>Credit (due to ${esc(party.name)}): <b>USD ${money(t.credit)}</b><br>

@@ -211,18 +211,21 @@ function deliveryOrder(s, { company: co, preparedBy = '', revision = 0 } = {}) {
 
 // ---------------------------------------------------------------------------------------------------------------
 // AUTHORITY TO MAKE ENTRY — issued on the consignee's letterhead, signed by the consignee as attorney-in-fact
-function authorityToMakeEntry(s, { preparedBy = '' } = {}) {
+function authorityToMakeEntry(s, { company: co, preparedBy = '' } = {}) {
   const t = nowOffice();
   const air = s.mode === 'AIR';
-  const cons = s.consignee_name || s.customer_name || '';
+  // Air: the entry is made under the master air waybill, whose consignee is GlobalBridge — not the house consignee.
+  const me = co || require('../company').get();
+  const cons = air ? (me.legal_name || me.name) : (s.consignee_name || s.customer_name || '');
+  const consAddr = air ? String(me.address || '').toUpperCase() : String(addr(s.consignee_address, s.consignee_name || s.customer_name)).toUpperCase();
   const lb = (kg) => (kg == null ? '' : `${n(Number(kg) * 2.20462, 3)} LBS`);
   const row = (a, b, c, d, e = '') => `<tr><td style="width:15%">${a}</td><td style="width:2%">:</td><td style="width:22%"><b>${b}</b></td><td style="width:15%">${c}</td><td style="width:2%">:</td><td><b>${d}</b></td><td class="r" style="width:22%">${e}</td></tr>`;
   const hr = '<div style="border-top:3px double #000;margin:6px 0"></div>';
   const body = `
-<div class="c" style="font-size:14px">${up(cons)}</div><div class="c">${nl(String(addr(s.consignee_address, s.consignee_name || s.customer_name)).toUpperCase())}</div>
+<div class="c" style="font-size:14px">${up(cons)}</div><div class="c">${nl(consAddr)}</div>
 <div class="title" style="font-size:20px;margin-top:16px">AUTHORITY TO MAKE ENTRY</div>${hr}
 <table><tr><td style="width:33%">SHIPPER :<br><b>${up(s.shipper_name)}<br>${nl(String(addr(s.shipper_address, s.shipper_name)).toUpperCase())}</b></td>
-  <td style="width:34%">CONSIGNEE :<br><b>${up(cons)}<br>${nl(String(addr(s.consignee_address, s.consignee_name || s.customer_name)).toUpperCase())}</b></td>
+  <td style="width:34%">CONSIGNEE :<br><b>${up(cons)}<br>${nl(consAddr)}</b></td>
   <td>NOTIFY PARTY :<br><b>${up(s.notify_party || 'SAME AS CONSIGNEE')}</b></td></tr></table>${hr}
 <table><tr><td>Merchandise Imported at</td><td><b>${up(s.pod)}</b></td><td>on</td><td><b>${us(s.ata || s.eta)}</b></td><td>Via</td><td><b>${up(s.carrier || s.vessel)}</b></td></tr></table>${hr}
 <table>

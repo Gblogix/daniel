@@ -35,8 +35,8 @@ router.post('/companies', auth.requirePerm('parties'), (req, res) => {
   else store.db.run('INSERT INTO companies (name, type, types, country, emails, phone, address, billing_emails, terms_days, short_name) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', name, type, types, country, emails, phone, address, billing_emails, terms, short_name);
   const cid = id ? Number(id) : Number(store.db.get('SELECT MAX(id) AS id FROM companies').id);
   const freq = ['daily', 'weekly'].includes(req.body.report_frequency) ? req.body.report_frequency : null;
-  store.db.run('UPDATE companies SET default_pic_id = ?, report_frequency = ?, report_emails = ? WHERE id = ?',
-    Number(req.body.default_pic_id) || null, freq, (req.body.report_emails || '').trim() || null, cid);
+  store.db.run('UPDATE companies SET default_pic_id = ?, report_frequency = ?, report_emails = ?, cc_emails = ? WHERE id = ?',
+    Number(req.body.default_pic_id) || null, freq, (req.body.report_emails || '').trim() || null, (req.body.cc_emails || '').trim() || null, cid);
   {
     const opts = Object.keys(require('../portal').HIDE_OPTIONS);
     const hide = [].concat(req.body.portal_hide || []).filter((k) => opts.includes(k));
