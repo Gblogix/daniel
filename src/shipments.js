@@ -222,7 +222,12 @@ function scopeFor(user) {
     case 'admin':
     case 'staff': return { where: '1=1', params: [] };
     case 'customer': return { where: 's.customer_id = ?', params: [user.company_id] };
-    case 'agent': return { where: 's.agent_id = ?', params: [user.company_id] };
+    case 'agent': {
+      // The agent's files: those it is agent on, plus every house B/L / HAWB starting with its prefix (NSC… = National Shipping).
+      const pre = String(store.db.get('SELECT house_prefix FROM companies WHERE id = ?', user.company_id || 0)?.house_prefix || '').trim().toUpperCase();
+      if (!pre) return { where: 's.agent_id = ?', params: [user.company_id] };
+      return { where: "(s.agent_id = ? OR UPPER(LTRIM(COALESCE(s.hbl_no, ''))) LIKE ? OR UPPER(LTRIM(COALESCE(s.sub_bl_no, ''))) LIKE ?)", params: [user.company_id, `${pre}%`, `${pre}%`] };
+    }
     case 'broker': return { where: 's.broker_id = ?', params: [user.company_id] };
     case 'trucker': return { where: 's.trucker_id = ?', params: [user.company_id] };
     default: return { where: '0', params: [] };

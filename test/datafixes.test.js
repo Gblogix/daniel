@@ -56,13 +56,25 @@ test('ATME: air shows GlobalBridge (master consignee); ocean keeps the house con
   assert.match(T.authorityToMakeEntry(sea, { company: co }), /HOUSE CNEE CO/);
 });
 
-test('NSC house numbers: linked to National (once for old files, automatically for new ones)', () => {
+test('NSC house numbers: National gets prefix NSC, old files linked, new files linked automatically', () => {
   const nsc = db.get("SELECT id FROM companies WHERE UPPER(name) LIKE 'NATIONAL SHIPPING%'").id;
-  const old = Number(db.run("INSERT INTO shipments (ref_no, mode, hbl_no) VALUES ('TESTNSC-1', 'FCL', 'NSCLGB26129999')").lastInsertRowid);
+  const old = Number(db.run("INSERT INTO shipments (ref_no, mode, hbl_no) VALUES ('TESTNSC-1', 'FCL', ' nsclgb26129999')").lastInsertRowid);
   const keep = Number(db.run("INSERT INTO shipments (ref_no, mode, hbl_no) VALUES ('TESTNSC-2', 'FCL', 'OTHER123')").lastInsertRowid);
-  F.nscAgent({ db });
+  F.runOnce({ db, log: () => {} });
+  assert.equal(db.get('SELECT house_prefix FROM companies WHERE id = ?', nsc).house_prefix, 'NSC');
   assert.equal(db.get('SELECT agent_id FROM shipments WHERE id = ?', old).agent_id, nsc);
   assert.equal(db.get('SELECT agent_id FROM shipments WHERE id = ?', keep).agent_id, null);
   const id = S.create({ mode: 'AIR', customer_id: cust(), hbl_no: 'NSCXA2612999' });
   assert.equal(db.get('SELECT agent_id FROM shipments WHERE id = ?', id).agent_id, nsc);
+  F.runOnce({ db, log: () => {} }); // every start: harmless when repeated
+});
+
+test('agent scope: files with its house prefix are visible even when the agent field is empty or another agent', () => {
+  const nsc = db.get("SELECT id FROM companies WHERE UPPER(TRIM(house_prefix)) = 'NSC'").id;
+  const other = db.get("SELECT id FROM companies WHERE type = 'agent' AND id <> ? LIMIT 1", nsc).id;
+  const a = Number(db.run("INSERT INTO shipments (ref_no, mode, hbl_no, agent_id) VALUES ('TESTNSC-3', 'FCL', 'NSCLGB26120001', ?)", other).lastInsertRowid);
+  const user = { role: 'agent', company_id: nsc };
+  assert.ok(S.find(a, user));
+  assert.ok(S.list(user, {}).some((r) => r.id === a));
+  assert.equal(S.find(a, { role: 'agent', company_id: other }) != null, true); // still its own agent's file too
 });
