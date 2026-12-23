@@ -99,6 +99,17 @@ router.post('/bulk/shipments', auth.requirePerm('shipments_edit'), async (req, r
     let sent = 0;
     for (const id of ids) if (await notify.sendBrokerPacket(id, { userId: req.user.id })) sent += 1;
     flash(req, sent === ids.length ? 'ok' : 'err', `A/N sent for ${sent} of ${ids.length} file(s)${sent < ids.length ? ' — the others have no customs broker email' : ''}`);
+  } else if (a === 'agent') {
+    // Share with the overseas agent: its portal users see these files (C/I, P/L, CLP, their own uploads — no accounting).
+    const agent = store.db.get('SELECT id, name FROM companies WHERE id = ?', Number(req.body.agent_id) || 0);
+    if (!agent) { flash(req, 'err', 'Pick the agent first'); return res.redirect(back); }
+    let n = 0;
+    for (const id of ids) {
+      if (store.db.get('SELECT locked_at FROM shipments WHERE id = ?', id)?.locked_at) continue;
+      if (S.update(id, { agent_id: agent.id }).length) { n += 1; S.addEvent(id, 'AGENT_SET', `Agent set to ${agent.name}`, { userId: req.user.id, customerVisible: false }); }
+    }
+    const logins = store.db.get("SELECT COUNT(*) AS n FROM users WHERE company_id = ? AND role = 'agent' AND active = 1", agent.id).n;
+    flash(req, 'ok', `Agent ${agent.name} set on ${n} file(s)${n < ids.length ? ` (${ids.length - n} already had it or are locked)` : ''}${logins ? ` — ${logins} portal login(s) can now see them` : ' — this agent has no portal login yet (Admin › Users)'}`);
   } else if (a === 'label') {
     for (const id of ids) store.db.run('UPDATE shipments SET color_label = ? WHERE id = ?', LABELS[req.body.color_label] ? req.body.color_label : null, id);
     flash(req, 'ok', `Label set on ${ids.length} file(s)`);

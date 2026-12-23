@@ -138,6 +138,9 @@ router.get('/shipments', auth.requireLogin, (req, res) => {
   res.locals.pickupCount = pickupCount;
   res.locals.journey = (s) => require('../stages').stages(s, s.containers?.[0] || {});
   res.locals.staffUsers = internal ? store.db.all("SELECT id, name FROM users WHERE role IN ('admin', 'staff') AND active = 1 ORDER BY name") : [];
+  // Agents for "Share with agent" — those with a portal login first (they are the ones who will see the files).
+  res.locals.agentList = internal ? store.db.all(`SELECT c.id, c.name, (SELECT COUNT(*) FROM users u WHERE u.company_id = c.id AND u.role = 'agent' AND u.active = 1) AS logins
+    FROM companies c WHERE ${require('../partyTypes').sql('agent')} ORDER BY logins = 0, c.name`) : [];
   res.render('shipments/list', { title: { OCEAN: 'House B/L list · Ocean', AIR: 'HAWB list · Air', TRUCK: 'Truck files', OTHER: 'Other files' }[mode] || 'Shipments', rows, q, status, mode, stage, STAGES, bill, history: false, ...ops, rows, sort });
 });
 

@@ -108,3 +108,18 @@ test('agent: uploads the loading plan (CLP) on its own file, not on others', asy
   assert.match(await (await a(`/shipments/${sid}/loading`)).text(), /Change the plan/);
   assert.equal((await send(other())).status, 403);
 });
+
+test('staff share files with the agent from the list ("Set agent"); the agent then sees them', async () => {
+  const staff = await login('staff@gblogix.com');
+  const fid = other();
+  const list = await (await staff('/shipments')).text();
+  assert.match(list, /value="agent"/);
+  assert.match(list, /NATIONAL SHIPPING[^<]*🔑/);
+  const body = new URLSearchParams({ action: 'agent', agent_id: String(nsc()), ids: String(fid), back: '/shipments' });
+  const r = await staff.post('/bulk/shipments', body);
+  assert.equal(r.status, 302);
+  assert.equal(db.get('SELECT agent_id FROM shipments WHERE id = ?', fid).agent_id, nsc());
+  const a = await login('agent@nsc.example');
+  assert.equal((await a(`/shipments/${fid}`)).status, 200);
+  assert.match(await (await staff('/shipments?q=NATIONAL')).text(), new RegExp(db.get('SELECT ref_no FROM shipments WHERE id = ?', fid).ref_no));
+});

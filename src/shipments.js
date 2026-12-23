@@ -242,9 +242,9 @@ function list(user, { q, status, mode, active, stage, owner, sort, noCustomer, d
   const params = [...scope.params];
   if (q) {
     where.push(`(s.ref_no LIKE ? OR s.mbl_no LIKE ? OR s.hbl_no LIKE ? OR c.name LIKE ? OR s.shipper_name LIKE ? OR s.sub_bl_no LIKE ?
-      OR s.agent_ref LIKE ? OR s.ci_invoice_no LIKE ?
+      OR s.agent_ref LIKE ? OR s.ci_invoice_no LIKE ? OR a.name LIKE ?
       OR EXISTS (SELECT 1 FROM containers k WHERE k.shipment_id = s.id AND k.container_no LIKE ?))`);
-    params.push(...Array(9).fill(`%${q}%`));
+    params.push(...Array(10).fill(`%${q}%`));
   }
   if (status) { where.push('s.status = ?'); params.push(status); }
   if (owner) { where.push('s.owner_id = ?'); params.push(owner); }
