@@ -44,7 +44,30 @@ function navikara({ db = store.db } = {}) {
   return out;
 }
 
-const FIXES = { air_premia_lax_fixed: airPremiaLax, navikara_contacts_set: navikara };
+/**
+ * National Shipping (국민해운): the company record its portal login belongs to (else the first by that name).
+ * House numbers starting NSC (NSCLGB…, NSCXA…) are theirs.
+ */
+function nscAgentId(db = store.db) {
+  return db.get(`SELECT c.id FROM companies c WHERE UPPER(c.name) LIKE 'NATIONAL SHIPPING%'
+    ORDER BY (SELECT COUNT(*) FROM users u WHERE u.company_id = c.id AND u.role = 'agent' AND u.active = 1) DESC, c.id LIMIT 1`)?.id || null;
+}
+const isNscHouse = (s) => [s?.hbl_no, s?.sub_bl_no].some((v) => /^\s*NSC/i.test(String(v || '')));
+/** Agent for a new file with none given: National when the house no. is theirs. */
+function agentForHouse(s, db = store.db) {
+  return isNscHouse(s) ? nscAgentId(db) : null;
+}
+
+/** Files with an NSC house no. and no agent (or another "National Shipping" record): linked to National's login company. */
+function nscAgent({ db = store.db } = {}) {
+  const id = nscAgentId(db);
+  if (!id) return ['NATIONAL SHIPPING not found in Parties — nothing changed'];
+  const r = db.run(`UPDATE shipments SET agent_id = ? WHERE (UPPER(TRIM(hbl_no)) LIKE 'NSC%' OR UPPER(TRIM(sub_bl_no)) LIKE 'NSC%')
+    AND (agent_id IS NULL OR agent_id IN (SELECT id FROM companies WHERE UPPER(name) LIKE 'NATIONAL SHIPPING%' AND id <> ?))`, id, id);
+  return [`${r.changes} file(s) with an NSC house no. linked to agent #${id}`];
+}
+
+const FIXES = { air_premia_lax_fixed: airPremiaLax, navikara_contacts_set: navikara, nsc_agent_linked: nscAgent };
 
 function runOnce({ db = store.db, log = console.log } = {}) {
   for (const [key, fn] of Object.entries(FIXES)) {
@@ -54,4 +77,4 @@ function runOnce({ db = store.db, log = console.log } = {}) {
   }
 }
 
-module.exports = { airPremiaLax, navikara, runOnce, AIR_PREMIA_LAX, NAVIKARA };
+module.exports = { airPremiaLax, navikara, nscAgent, nscAgentId, agentForHouse, runOnce, AIR_PREMIA_LAX, NAVIKARA };

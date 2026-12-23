@@ -123,3 +123,15 @@ test('staff share files with the agent from the list ("Set agent"); the agent th
   assert.equal((await a(`/shipments/${fid}`)).status, 200);
   assert.match(await (await staff('/shipments?q=NATIONAL')).text(), new RegExp(db.get('SELECT ref_no FROM shipments WHERE id = ?', fid).ref_no));
 });
+
+test('agent list: files in progress first, delivered after (latest first); chip names the company', async () => {
+  const a = await login('agent@nsc.example');
+  const id = (ref) => db.get('SELECT id FROM shipments WHERE ref_no = ?', ref).id;
+  const mk = (ref, status, eta) => db.run("INSERT INTO shipments (ref_no, mode, status, eta, agent_id) VALUES (?, 'FCL', ?, ?, ?)", ref, status, eta, nsc());
+  mk('TESTORD-OLDDONE', 'DELIVERED', '2026-01-05'); mk('TESTORD-NEWDONE', 'DELIVERED', '2026-11-05'); mk('TESTORD-MOVING', 'IN_TRANSIT', '2027-03-01');
+  const page = await (await a('/shipments')).text();
+  const pos = (r) => page.indexOf(r);
+  assert.ok(id('TESTORD-MOVING'));
+  assert.ok(pos('TESTORD-MOVING') < pos('TESTORD-NEWDONE') && pos('TESTORD-NEWDONE') < pos('TESTORD-OLDDONE'));
+  assert.match(page, /role-chip[^>]*>NATIONAL SHIPPING/);
+});

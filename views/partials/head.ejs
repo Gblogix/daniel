@@ -28,7 +28,8 @@
   </nav>
   <div class="who">
     <span><%= user.name %><% if (user.company_name) { %> · <%= user.company_name %><% } %></span>
-    <span class="role-chip"><%= ROLES[user.role].label %></span>
+    <%# Partners (agent, customer, broker, trucker): the chip names their company, so they see whose account it is even when the name is hidden on narrow screens. %>
+    <span class="role-chip" title="<%= ROLES[user.role].label %>"><%= !isInternal && user.company_name ? `${user.company_name} · ${ROLES[user.role].label}` : ROLES[user.role].label %></span>
     <a class="pwlink" href="/account/password" title="Change my password">🔑 Password</a>
     <form method="post" action="/logout"><input type="hidden" name="_csrf" value="<%= csrf %>"><button>Sign out</button></form>
   </div>

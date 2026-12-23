@@ -108,6 +108,8 @@ function airUnit(data, current = {}) {
 function create(input, { db = store.db, userId } = {}) {
   const data = normalizeInput(input);
   airUnit(data);
+  // No agent given: a house no. starting NSC is National Shipping's (so their portal login sees the file).
+  if (!data.agent_id) { const a = require('./dataFixes').agentForHouse(data, db); if (a) data.agent_id = a; }
   // Person in charge: as given, else the customer's default PIC, else whoever created it.
   if (!data.owner_id) {
     const pic = data.customer_id ? db.get('SELECT default_pic_id FROM companies WHERE id = ?', data.customer_id)?.default_pic_id : null;
@@ -257,7 +259,12 @@ function list(user, { q, status, mode, active, stage, owner, sort, noCustomer, d
   if (stage === 'delivered') where.push("s.status = 'DELIVERED' AND s.closed_at IS NULL");
   if (stage === 'open') where.push('s.closed_at IS NULL');
   if (stage === 'closed') where.push('s.closed_at IS NOT NULL');
-  const rows = db.all(`${BASE_SELECT} WHERE ${where.join(' AND ')} ORDER BY ${etaOrder('s', sort || (stage === 'closed' ? 'desc' : 'asc'))}`, ...params);
+  // Partners (no stage tabs): files still moving first, next arrival on top; then finished files, the latest first.
+  const partner = !['admin', 'staff'].includes(user.role) && !sort;
+  const order = partner
+    ? "(s.status = 'DELIVERED' OR s.closed_at IS NOT NULL), CASE WHEN s.status = 'DELIVERED' OR s.closed_at IS NOT NULL THEN -julianday(COALESCE(s.ata, s.eta, s.created_at)) ELSE julianday(COALESCE(s.ata, s.eta, '9999-12-31')) END, s.id DESC"
+    : etaOrder('s', sort || (stage === 'closed' ? 'desc' : 'asc'));
+  const rows = db.all(`${BASE_SELECT} WHERE ${where.join(' AND ')} ORDER BY ${order}`, ...params);
   const ids = rows.map((r) => r.id);
   if (ids.length) {
     const ph = ids.map(() => '?').join(',');

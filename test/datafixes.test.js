@@ -55,3 +55,14 @@ test('ATME: air shows GlobalBridge (master consignee); ocean keeps the house con
   const sea = S.find(S.create({ mode: 'FCL', customer_id: cust(), hbl_no: 'TESTAT2', consignee_name: 'HOUSE CNEE CO', consignee_address: '9 HOUSE RD' }), null);
   assert.match(T.authorityToMakeEntry(sea, { company: co }), /HOUSE CNEE CO/);
 });
+
+test('NSC house numbers: linked to National (once for old files, automatically for new ones)', () => {
+  const nsc = db.get("SELECT id FROM companies WHERE UPPER(name) LIKE 'NATIONAL SHIPPING%'").id;
+  const old = Number(db.run("INSERT INTO shipments (ref_no, mode, hbl_no) VALUES ('TESTNSC-1', 'FCL', 'NSCLGB26129999')").lastInsertRowid);
+  const keep = Number(db.run("INSERT INTO shipments (ref_no, mode, hbl_no) VALUES ('TESTNSC-2', 'FCL', 'OTHER123')").lastInsertRowid);
+  F.nscAgent({ db });
+  assert.equal(db.get('SELECT agent_id FROM shipments WHERE id = ?', old).agent_id, nsc);
+  assert.equal(db.get('SELECT agent_id FROM shipments WHERE id = ?', keep).agent_id, null);
+  const id = S.create({ mode: 'AIR', customer_id: cust(), hbl_no: 'NSCXA2612999' });
+  assert.equal(db.get('SELECT agent_id FROM shipments WHERE id = ?', id).agent_id, nsc);
+});
