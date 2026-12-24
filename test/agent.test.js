@@ -135,3 +135,22 @@ test('agent list: files in progress first, delivered after (latest first); chip 
   assert.ok(pos('TESTORD-MOVING') < pos('TESTORD-NEWDONE') && pos('TESTORD-NEWDONE') < pos('TESTORD-OLDDONE'));
   assert.match(page, /role-chip[^>]*>NATIONAL SHIPPING/);
 });
+
+test('partner uploads notify info@ and James (documents, D/N without amounts, CLP)', async () => {
+  const a = await login('agent@nsc.example');
+  const fd = new FormData();
+  fd.append('CI', new Blob(['COMMERCIAL INVOICE\nINVOICE NO. TESTCI-77']), 'TESTCI-77.txt');
+  await a.post('/portal/upload', fd, '/portal');
+  const docs = db.get("SELECT * FROM emails WHERE kind = 'INTAKE' AND subject LIKE '%CI%' ORDER BY id DESC");
+  assert.ok(docs, 'document notice queued');
+  assert.match(docs.to_addr, /info@gblogix\.com/i); assert.match(docs.to_addr, /jamesp@gblogix\.com/i);
+  const dn = db.get("SELECT * FROM emails WHERE kind = 'INTAKE' AND subject LIKE '%D/N%' ORDER BY id DESC");
+  assert.ok(dn, 'D/N notice to the office queued');
+  assert.match(dn.to_addr, /jamesp@gblogix\.com/i);
+  assert.doesNotMatch(dn.body_html, /USD/);
+  const clp = db.get("SELECT * FROM emails WHERE kind = 'AGENT_UPDATE' AND subject LIKE '%CLP%'");
+  assert.ok(clp, 'CLP notice queued'); assert.match(clp.to_addr, /jamesp@gblogix\.com/i);
+  db.setSetting('partner_upload_emails', 'ops2@gblogix.example');
+  assert.deepEqual(require('../src/notify').partnerWatchers(), ['info@gblogix.com', 'ops2@gblogix.example']);
+  db.setSetting('partner_upload_emails', null);
+});

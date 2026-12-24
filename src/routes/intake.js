@@ -82,6 +82,18 @@ async function receiveNotes(files, { userId, agentId, note, db = store.db }) {
       <ul>${got.map((g) => `<li>${esc(g.number || g.filename)}${g.total != null ? ` — USD ${esc(Number(g.total).toFixed(2))}` : ''}${g.ref ? ` · file ${esc(g.ref)}` : ' · file not matched'}</li>`).join('')}</ul>
       <p><a href="${config.baseUrl}/vendor-bills">Review &amp; book in Vendor bills →</a></p>`,
   }, { db }).catch(() => {});
+  // The office and the watchers (James) also hear that a D/N came in — which file, no amounts (those stay with accounting).
+  const acctBox = String(co.accounting_email || '').toLowerCase();
+  const watchers = notify.partnerWatchers(db).filter((e) => e !== acctBox);
+  if (watchers.length) {
+    await notify.queueEmail({
+      kind: 'INTAKE', to: watchers,
+      subject: `[Docs received] ${agent?.name || 'Agent'} — D/N — ${got.map((g) => g.ref || g.filename).join(', ')}`,
+      html: `<p><b>${esc(agent?.name || 'An agent')}</b> sent ${got.length} debit / credit note(s) through the portal${note ? ` — note: ${esc(note)}` : ''}:</p>
+        <ul>${got.map((g) => `<li>${esc(g.filename)}${g.ref ? ` → file <a href="${config.baseUrl}/shipments/${db.get('SELECT id FROM shipments WHERE ref_no = ?', g.ref)?.id}">${esc(g.ref)}</a>` : ' · file not matched yet'}</li>`).join('')}</ul>
+        <p style="color:#666;font-size:12px">Sent to accounting to book (Vendor bills).</p>`,
+    }, { db }).catch(() => {});
+  }
   return got;
 }
 
@@ -126,8 +138,8 @@ async function processUpload(files, { userId, agentId, note, db = store.db }) {
   const row = (k, v) => (v ? `<tr><td style="color:#555;padding:2px 10px 2px 0">${k}</td><td><b>${esc(v)}</b></td></tr>` : '');
   const ctns = draft.containers.map((c) => [c.container_no, c.size_type].filter(Boolean).join(' ')).join(', ');
   await notify.queueEmail({
-    kind: 'INTAKE', to: [...new Set([config.company.email, pic].filter(Boolean))],
-    subject: `[Docs received] ${agent?.name || 'Agent'} — MBL# ${draft.mbl_no || '-'} / HBL# ${draft.hbl_no || '-'} / CTN# ${draft.containers.map((c) => c.container_no).join(', ') || '-'} / ETA ${draft.eta || 'TBA'}`,
+    kind: 'INTAKE', to: [...new Set([...notify.partnerWatchers(db), pic].filter(Boolean).map((e) => e.toLowerCase()))],
+    subject: `[Docs received] ${agent?.name || 'Agent'} — ${[...new Set(perDoc.map((d) => d.doc_type))].join(', ')} — MBL# ${draft.mbl_no || '-'} / HBL# ${draft.hbl_no || '-'} / CTN# ${draft.containers.map((c) => c.container_no).join(', ') || '-'} / ETA ${draft.eta || 'TBA'}`,
     html: `<p>New documents from <b>${esc(agent?.name || 'an agent')}</b>: ${esc(perDoc.map((d) => d.doc_type).join(', '))}${match ? ` — for file <b>${esc(match.ref_no)}</b>` : ' — new file'}.</p>
       <table style="font-size:13px;border-collapse:collapse">${row('Shipper', draft.shipper_name)}${row('Consignee', draft.consignee_name)}${row(draft.mode === 'AIR' ? 'MAWB / HAWB' : 'MB/L / HB/L', [draft.mbl_no, draft.hbl_no].filter(Boolean).join(' / '))}
       ${row('Vessel / flight', [draft.vessel, draft.voyage, draft.flight_no].filter(Boolean).join(' '))}${row('Route', [draft.pol, draft.pod].filter(Boolean).join(' → '))}${row('ETD / ETA', [draft.etd, draft.eta].filter(Boolean).join(' → '))}

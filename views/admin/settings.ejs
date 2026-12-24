@@ -5,6 +5,8 @@
   <% settings.forEach((st) => { %>
     <label class="check" style="padding:8px 0;border-bottom:1px solid var(--line)"><input type="checkbox" name="<%= st.k %>" value="1" <%= st.on ? 'checked' : '' %>> <%= st.label %></label>
   <% }) %>
+  <div class="field" style="margin-top:10px"><label for="partner_upload_emails">Partner uploads (agent documents, D/N, CLP, ETA changes) — also notify, besides <%= config.company.email %></label>
+    <input id="partner_upload_emails" name="partner_upload_emails" value="<%= partnerEmails %>" placeholder="jamesp@gblogix.com, …"></div>
   <p class="muted small">Email delivery: <b><%= config.mailTransport === 'outlook' ? `Outlook / Microsoft 365 (${config.graph.mailbox})` : config.mailTransport === 'smtp' ? `SMTP ${config.smtp.host}` : 'not configured — emails are stored in the Outbox only' %></b> ·
     AI extraction: <b><%= config.ai.enabled ? `on (${config.ai.model})` : 'off — rule-based extraction' %></b></p>
   <button class="btn">Save</button>

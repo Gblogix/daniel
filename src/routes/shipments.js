@@ -308,7 +308,16 @@ router.post('/shipments/:id/loading/import', planEditor, upload.single('file'), 
     if (!req.file) throw Object.assign(new Error('Choose the Excel file first'), { expose: true });
     if (!/\.xlsx$/i.test(req.file.originalname)) throw Object.assign(new Error('Upload the loading plan as .xlsx (a PDF packing list goes in Documents as PL)'), { expose: true });
     const r = await P.importXlsx(id, fs.readFileSync(req.file.path), { onlyCtns: require('../plCheck').parseList(req.body.only_ctns) });
-    S.addEvent(id, 'LOADPLAN', `Loading plan uploaded: ${r.lines} line(s), ${r.pallets} pallet(s)`, { userId: req.user.id, customerVisible: false });
+    S.addEvent(id, 'LOADPLAN', `Loading plan uploaded: ${r.lines} line(s), ${r.pallets} pallet(s)${req.user.role === 'agent' ? ` by ${req.user.company_name || 'the agent'}` : ''}`, { userId: req.user.id, customerVisible: false });
+    if (req.user.role === 'agent') {
+      const s = S.find(id, null);
+      const owner = store.db.get("SELECT COALESCE(NULLIF(u.mail_from, ''), u.email) AS e FROM users u WHERE u.id = ? AND u.active = 1 AND COALESCE(u.no_mail, 0) = 0", s.owner_id || 0)?.e;
+      await notify.queueEmail({
+        shipmentId: id, kind: 'AGENT_UPDATE', to: [...new Set([...notify.partnerWatchers(), owner].filter(Boolean).map((e) => e.toLowerCase()))],
+        subject: `[Docs received] ${req.user.company_name || 'Agent'} — CLP — ${s.ref_no}`,
+        html: `<p><b>${esc(req.user.company_name || 'The agent')}</b> (${esc(req.user.name || req.user.email)}) uploaded the container load plan (<b>${esc(req.file.originalname)}</b>) on file <a href="${config.baseUrl}/shipments/${id}/loading">${esc(s.ref_no)}</a>: ${r.lines} line(s), ${r.pallets} pallet(s).</p>`,
+      }).catch(() => {});
+    }
     flash(req, 'ok', `Loading plan uploaded — ${r.lines} line(s) on ${r.pallets} pallet(s)${r.dropped ? ` · ${r.dropped} line(s) of other containers (${r.foreign.join(', ')}) left out` : ''}`);
   } catch (e) {
     flash(req, 'err', e.expose || e.status === 400 ? e.message : `Could not read the Excel: ${e.message}`);
@@ -443,7 +452,7 @@ router.post('/shipments/:id/agent-eta', auth.requireRole('agent'), async (req, r
     await notify.onShipmentChanged(id, changes, { userId: req.user.id });
     const owner = store.db.get("SELECT COALESCE(NULLIF(u.mail_from, ''), u.email) AS e FROM users u WHERE u.id = ? AND u.active = 1 AND COALESCE(u.no_mail, 0) = 0", s.owner_id || 0)?.e;
     await notify.queueEmail({
-      shipmentId: id, kind: 'AGENT_UPDATE', to: [...new Set([config.company.email, owner].filter(Boolean))],
+      shipmentId: id, kind: 'AGENT_UPDATE', to: [...new Set([...notify.partnerWatchers(), owner].filter(Boolean).map((e) => e.toLowerCase()))],
       subject: `[Agent update] ${s.ref_no} — ${what}`,
       html: `<p><b>${esc(req.user.company_name || 'The agent')}</b> (${esc(req.user.name || req.user.email)}) changed <b>${esc(what)}</b> on file <a href="${config.baseUrl}/shipments/${id}">${esc(s.ref_no)}</a>.</p>`,
     }).catch(() => {});

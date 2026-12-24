@@ -55,6 +55,15 @@ function recipients(companyId, db = store.db) {
   if (!companyId) return [];
   return mailList(db.get('SELECT emails FROM companies WHERE id = ?', companyId)?.emails);
 }
+/**
+ * Who hears about anything a partner (agent) sends through the portal: the office mailbox plus the addresses in
+ * Admin › Automation settings ("Partner uploads — also notify"; James by default). Lower-cased, no repeats.
+ */
+const PARTNER_WATCH_DEFAULT = 'jamesp@gblogix.com';
+function partnerWatchers(db = store.db) {
+  const extra = db.setting('partner_upload_emails') ?? PARTNER_WATCH_DEFAULT;
+  return [...new Set([config.company.email, ...mailList(extra)].filter(Boolean).map((e) => e.toLowerCase()))];
+}
 /** The party's standing CC list (Parties → CC emails). */
 function ccRecipients(companyId, db = store.db) {
   if (!companyId) return [];
@@ -460,7 +469,7 @@ async function sendComposed({ kind, shipmentId, to, cc = [], bcc = [], replyTo =
   return id;
 }
 
-module.exports = { ccRecipients, badAddresses, addressBook, senderFor, rememberedRecipients, rememberedGreeting, COMPOSE, composeDefaults, sendComposed,
+module.exports = { partnerWatchers, PARTNER_WATCH_DEFAULT, ccRecipients, badAddresses, addressBook, senderFor, rememberedRecipients, rememberedGreeting, COMPOSE, composeDefaults, sendComposed,
   docContext, storeGenerated, subjectLine, recipients, generateDocument, queueEmail, deliver, summaryHtml, deliveryProblem, lastEmailId,
   sendBrokerPacket, sendCustomerUpdate, sendDeliveryOrder, onDocumentsApplied, onShipmentChanged,
 };

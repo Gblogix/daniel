@@ -212,6 +212,7 @@ const SETTINGS = [
 router.get('/admin/settings', auth.requirePerm('settings'), (req, res) => {
   res.render('admin/settings', {
     title: 'Automation settings', settings: SETTINGS.map(([k, label]) => ({ k, label, on: store.db.setting(k) === '1' })),
+    partnerEmails: store.db.setting('partner_upload_emails') ?? require('../notify').PARTNER_WATCH_DEFAULT,
     tracking: require('../tracking').status(),
     backup: { dir: require('../backup').dir(), last: require('../backup').last(), error: store.db.setting('backup_error') || null },
     smartsheet: { token: Boolean(process.env.SMARTSHEET_TOKEN), last: (() => { try { return JSON.parse(store.db.setting('smartsheet_last_sync') || 'null'); } catch { return null; } })() },
@@ -245,6 +246,7 @@ router.post('/admin/reset', auth.requirePerm('settings'), (req, res) => {
 });
 router.post('/admin/settings', auth.requirePerm('settings'), (req, res) => {
   for (const [k] of SETTINGS) store.db.setSetting(k, req.body[k] ? '1' : '0');
+  if ('partner_upload_emails' in req.body) store.db.setSetting('partner_upload_emails', String(req.body.partner_upload_emails || '').trim());
   flash(req, 'ok', 'Settings saved');
   res.redirect('/admin/settings');
 });
